@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clean white bowl silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,54 C28,68.36 39.64,80 54,80 C68.36,80 80,68.36 80,54 Z" />
+    <!-- Leaf accent above bowl -->
+    <path
+        android:fillColor="#E9FFF3"
+        android:pathData="M54,48 C54,36 64,28 74,30 C72,41 64,48 54,48 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,48 C52,38 43,31 35,34 C37,43 44,48 52,48 Z" />
+</vector>
