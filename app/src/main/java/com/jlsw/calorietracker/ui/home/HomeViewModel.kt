@@ -71,6 +71,7 @@ object HomeDashboardCalculator {
 data class HomeUiState(
     val selectedDate: String = DateUtils.todayDate(),
     val isToday: Boolean = true,
+    val weekDays: List<DayRingItem> = emptyList(),
     val profile: UserProfilePrefs = UserProfilePrefs(),
     val summary: HomeCalorieSummary = HomeDashboardCalculator.compute(
         targetKcal = 1500,
@@ -116,11 +117,20 @@ class HomeViewModel(
         }
     }
 
+    private val weekKcalFlow = selectedDateFlow.flatMapLatest {
+        val today = LocalDate.now()
+        repository.observeDailyKcalBetween(
+            fromDate = today.minusDays(6).toString(),
+            toDate = today.toString()
+        )
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         dayDataFlow,
         repository.profileFlow,
-        equivalentIndexFlow
-    ) { bundle, profile, eqIdx ->
+        equivalentIndexFlow,
+        weekKcalFlow
+    ) { bundle, profile, eqIdx, weekKcalMap ->
         val allItems = bundle.meals.flatMap { it.items }
         val eatenKcal = allItems.sumOf { it.kcal }
         val carbsG = allItems.sumOf { it.carbsG }
@@ -145,10 +155,17 @@ class HomeViewModel(
             proteinRatioPct = profile.proteinRatioPct,
             fatRatioPct = profile.fatRatioPct
         )
+        val weekDays = SevenDayStripBuilder.build(
+            today = LocalDate.now(),
+            selectedDate = bundle.date,
+            kcalByDate = weekKcalMap,
+            targetKcal = profile.dailyCalorieTarget
+        )
 
         HomeUiState(
             selectedDate = bundle.date,
             isToday = bundle.date == DateUtils.todayDate(),
+            weekDays = weekDays,
             profile = profile,
             summary = summary,
             equivalentFood = eqFood,
@@ -170,6 +187,13 @@ class HomeViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState()
     )
+
+    fun selectDate(date: String) {
+        val parsed = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
+        if (!parsed.isAfter(LocalDate.now())) {
+            selectedDateFlow.value = date
+        }
+    }
 
     fun shiftDate(days: Long) {
         val current = LocalDate.parse(selectedDateFlow.value)

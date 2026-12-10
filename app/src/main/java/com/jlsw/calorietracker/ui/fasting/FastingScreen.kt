@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,8 +62,8 @@ import com.jlsw.calorietracker.core.calc.FastingMetabolicStage
 import com.jlsw.calorietracker.core.calc.FastingPhase
 import com.jlsw.calorietracker.core.calc.FastingStateMachine
 import com.jlsw.calorietracker.data.local.entity.FastingStatus
-import com.jlsw.calorietracker.ui.components.CircularProgressRing
 import com.jlsw.calorietracker.ui.components.SelectablePill
+import com.jlsw.calorietracker.ui.components.TickArcGauge
 import com.jlsw.calorietracker.ui.components.WarmCard
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
 import kotlinx.coroutines.delay
@@ -108,14 +110,29 @@ fun FastingScreen(
     )
     val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(CalorieTrackerColors.Background)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(CalorieTrackerColors.HeaderGlow, Color.Transparent)
+                    )
+                )
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         item {
             Spacer(Modifier.height(6.dp))
             Row(
@@ -171,10 +188,10 @@ fun FastingScreen(
             }
         }
 
-        // Main Countdown Ring
+        // Main Countdown TickArcGauge
         item {
             val ringColor = when (progress.phase) {
-                FastingPhase.TARGET_REACHED -> CalorieTrackerColors.PrimaryGreen
+                FastingPhase.TARGET_REACHED -> CalorieTrackerColors.Success
                 else -> CalorieTrackerColors.FastingPurple
             }
 
@@ -183,17 +200,20 @@ fun FastingScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressRing(
+                    TickArcGauge(
                         progress = progress.progressFraction,
                         ringColor = ringColor,
-                        size = 210.dp,
-                        strokeWidth = 16.dp
+                        size = 228.dp,
+                        strokeWidth = 13.dp
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(top = 12.dp)
+                        ) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (progress.phase == FastingPhase.TARGET_REACHED) {
-                                    CalorieTrackerColors.PrimaryGreenSoft
+                                    CalorieTrackerColors.SuccessSoft
                                 } else {
                                     CalorieTrackerColors.FastingPurpleSoft
                                 }
@@ -201,7 +221,7 @@ fun FastingScreen(
                                 Text(
                                     text = progress.phase.label,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = ringColor
                                 )
@@ -211,8 +231,8 @@ fun FastingScreen(
                                 text = formatDurationHms(
                                     if (state.activeSession == null) progress.targetMs else progress.elapsedMs
                                 ),
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Light,
                                 color = CalorieTrackerColors.TextPrimary
                             )
                             Text(
@@ -436,7 +456,14 @@ fun FastingScreen(
             }
         }
 
-        item { Spacer(Modifier.height(16.dp)) }
+            item {
+                Spacer(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .height(100.dp)
+                )
+            }
+        }
     }
 
     if (showCustomDialog) {

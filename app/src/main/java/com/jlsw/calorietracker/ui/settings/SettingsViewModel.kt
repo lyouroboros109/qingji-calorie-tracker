@@ -7,11 +7,13 @@ import com.jlsw.calorietracker.core.calc.ActivityLevel
 import com.jlsw.calorietracker.core.calc.GoalMode
 import com.jlsw.calorietracker.core.calc.LossPace
 import com.jlsw.calorietracker.core.calc.MetabolicCalculator
+import com.jlsw.calorietracker.data.ai.AiModelCatalogHelper
 import com.jlsw.calorietracker.data.ai.AiProviderPreset
 import com.jlsw.calorietracker.data.ai.AiProviderPresets
 import com.jlsw.calorietracker.data.ai.FoodVisionClient
 import com.jlsw.calorietracker.data.ai.VisionException
 import com.jlsw.calorietracker.data.local.AiConfigPrefs
+import com.jlsw.calorietracker.data.local.AppThemeMode
 import com.jlsw.calorietracker.data.local.HealthRepository
 import com.jlsw.calorietracker.data.local.UpdateConfigPrefs
 import com.jlsw.calorietracker.data.local.UserProfilePrefs
@@ -32,6 +34,12 @@ data class SettingsUiState(
     val testingConnection: Boolean = false,
     val testStatusMessage: String? = null,
     val testSucceeded: Boolean = false,
+    val fetchingModels: Boolean = false,
+    val fetchedModels: List<String> = emptyList(),
+    val showModelPicker: Boolean = false,
+    val modelFetchError: String? = null,
+
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
 
     val profile: UserProfilePrefs = UserProfilePrefs(),
     val calorieTargetText: String = "1500",
@@ -78,6 +86,7 @@ class SettingsViewModel(
                     baseUrl = ai.baseUrl,
                     modelName = ai.modelName,
                     apiKey = ai.apiKey,
+                    themeMode = profile.themeMode,
                     profile = profile,
                     calorieTargetText = profile.dailyCalorieTarget.toString(),
                     waterTargetText = profile.dailyWaterTargetMl.toString(),
@@ -101,6 +110,13 @@ class SettingsViewModel(
         }
     }
 
+    fun selectThemeMode(mode: AppThemeMode) {
+        _uiState.update { it.copy(themeMode = mode, profile = it.profile.copy(themeMode = mode)) }
+        viewModelScope.launch {
+            repository.updateThemeMode(mode)
+        }
+    }
+
     fun selectPreset(preset: AiProviderPreset) {
         _uiState.update {
             it.copy(
@@ -108,28 +124,92 @@ class SettingsViewModel(
                 protocol = preset.protocol,
                 baseUrl = preset.baseUrl,
                 modelName = preset.defaultModel,
+                testStatusMessage = null,
+                modelFetchError = null,
+                fetchedModels = emptyList()
+            )
+        }
+    }
+
+    fun updateProtocol(protocol: AiProtocol) =
+        _uiState.update { it.copy(protocol = protocol, testStatusMessage = null, modelFetchError = null) }
+
+    fun updateBaseUrl(v: String) = _uiState.update { it.copy(baseUrl = v, testStatusMessage = null, modelFetchError = null) }
+    fun updateModelName(v: String) = _uiState.update { it.copy(modelName = v, testStatusMessage = null) }
+    fun updateApiKey(v: String) = _uiState.update { it.copy(apiKey = v, testStatusMessage = null, modelFetchError = null) }
+
+    fun fetchModelsFromEndpoint() {
+        val s = _uiState.value
+        if (s.fetchingModels) return
+        val config = AiConfigPrefs(
+            presetId = s.presetId,
+            protocol = s.protocol,
+            baseUrl = AiModelCatalogHelper.normalizeBaseUrl(s.baseUrl),
+            modelName = s.modelName.trim(),
+            apiKey = s.apiKey.trim()
+        )
+        viewModelScope.launch {
+            _uiState.update { it.copy(fetchingModels = true, modelFetchError = null) }
+            val result = visionClient.fetchModels(config)
+            result.fold(
+                onSuccess = { fetched ->
+                    val urlUpdated = fetched.resolvedBaseUrl != s.baseUrl.trim()
+                    _uiState.update {
+                        it.copy(
+                            fetchingModels = false,
+                            baseUrl = fetched.resolvedBaseUrl,
+                            fetchedModels = fetched.models,
+                            showModelPicker = true,
+                            modelFetchError = null,
+                            feedbackMessage = if (urlUpdated) {
+                                "已自动补全接口地址并拉取到 ${fetched.models.size} 个模型"
+                            } else {
+                                "成功拉取 ${fetched.models.size} 个可用模型"
+                            }
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = (err as? VisionException)?.userMessage ?: err.message ?: "拉取模型失败"
+                    _uiState.update {
+                        it.copy(
+                            fetchingModels = false,
+                            modelFetchError = msg
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun pickModel(modelId: String) {
+        _uiState.update {
+            it.copy(
+                modelName = modelId,
+                showModelPicker = false,
                 testStatusMessage = null
             )
         }
     }
 
-    fun updateBaseUrl(v: String) = _uiState.update { it.copy(baseUrl = v, testStatusMessage = null) }
-    fun updateModelName(v: String) = _uiState.update { it.copy(modelName = v, testStatusMessage = null) }
-    fun updateApiKey(v: String) = _uiState.update { it.copy(apiKey = v, testStatusMessage = null) }
+    fun dismissModelPicker() {
+        _uiState.update { it.copy(showModelPicker = false) }
+    }
 
     fun saveAiConfig() {
         val s = _uiState.value
         viewModelScope.launch {
+            val cleanBase = AiModelCatalogHelper.normalizeBaseUrl(s.baseUrl)
             repository.saveAiConfig(
                 AiConfigPrefs(
                     presetId = s.presetId,
                     protocol = s.protocol,
-                    baseUrl = s.baseUrl.trim(),
+                    baseUrl = cleanBase,
                     modelName = s.modelName.trim(),
                     apiKey = s.apiKey.trim()
                 )
             )
-            _uiState.update { it.copy(feedbackMessage = "AI 模型配置已保存") }
+            _uiState.update { it.copy(baseUrl = cleanBase, feedbackMessage = "AI 模型配置已保存") }
         }
     }
 

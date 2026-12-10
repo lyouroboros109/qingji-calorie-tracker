@@ -1,12 +1,16 @@
 package com.jlsw.calorietracker.ui.settings
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,17 +20,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,12 +60,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -59,7 +75,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jlsw.calorietracker.core.calc.ActivityLevel
 import com.jlsw.calorietracker.core.calc.GoalMode
 import com.jlsw.calorietracker.core.calc.LossPace
+import com.jlsw.calorietracker.data.ai.AiModelCatalogHelper
 import com.jlsw.calorietracker.data.ai.AiProviderPresets
+import com.jlsw.calorietracker.data.local.AppThemeMode
+import com.jlsw.calorietracker.data.local.entity.AiProtocol
 import com.jlsw.calorietracker.data.update.ApkInstaller
 import com.jlsw.calorietracker.ui.components.SelectablePill
 import com.jlsw.calorietracker.ui.components.WarmCard
@@ -160,6 +179,27 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Section 0: Appearance Theme Switcher (Light Stone / Dark Obsidian / System)
+            WarmCard(modifier = Modifier.fillMaxWidth()) {
+                Text("外观主题", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "支持浅色石白 + 柔雾紫与暗夜黑双主题，点击立即生效。",
+                    fontSize = 12.sp,
+                    color = CalorieTrackerColors.TextSecondary
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        SelectablePill(
+                            text = mode.label,
+                            selected = state.themeMode == mode,
+                            onClick = { viewModel.selectThemeMode(mode) }
+                        )
+                    }
+                }
+            }
+
             // Section 1: AI Vision Configuration
             WarmCard(modifier = Modifier.fillMaxWidth()) {
                 Text("AI 拍照 / 文字识餐配置", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -185,7 +225,23 @@ fun SettingsScreen(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Text(currentPreset.hint, fontSize = 12.sp, color = CalorieTrackerColors.PrimaryGreen)
+                Text(currentPreset.hint, fontSize = 12.sp, color = CalorieTrackerColors.Primary)
+
+                if (state.presetId == "custom_openai") {
+                    Spacer(Modifier.height(10.dp))
+                    Text("中转站接口协议", fontSize = 12.sp, color = CalorieTrackerColors.TextSecondary)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiProtocol.entries.forEach { proto ->
+                            SelectablePill(
+                                text = proto.label,
+                                selected = state.protocol == proto,
+                                onClick = { viewModel.updateProtocol(proto) }
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(10.dp))
 
                 OutlinedTextField(
@@ -208,18 +264,49 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = state.baseUrl,
                     onValueChange = viewModel::updateBaseUrl,
-                    label = { Text("接口地址 (Base URL)") },
+                    label = { Text("接口地址 (Base URL，中转站填域名或 /v1 均可)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = state.modelName,
-                    onValueChange = viewModel::updateModelName,
-                    label = { Text("视觉模型名称") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = state.modelName,
+                        onValueChange = viewModel::updateModelName,
+                        label = { Text("视觉模型名称") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = { viewModel.fetchModelsFromEndpoint() },
+                        enabled = !state.fetchingModels,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.height(54.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            if (state.fetchingModels) " 拉取中" else " 拉取模型",
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                state.modelFetchError?.let { fetchErr ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = fetchErr,
+                        fontSize = 12.sp,
+                        color = CalorieTrackerColors.OverBudgetRed
+                    )
+                }
 
                 state.testStatusMessage?.let { status ->
                     Spacer(Modifier.height(8.dp))
@@ -532,11 +619,34 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "获取只读 Token：GitHub 网页 → Settings → Developer settings → Fine-grained tokens → 仅选本仓库并只勾选 Contents: Read-only。",
+                    "仓库已默认预填，仅需填入一次你的只读 Token（仅选本仓库并只勾 Contents: Read-only），后续升级永久保留。",
                     fontSize = 11.sp,
-                    color = CalorieTrackerColors.PrimaryGreen,
+                    color = CalorieTrackerColors.Primary,
                     lineHeight = 16.sp
                 )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/settings/personal-access-tokens/new")
+                            )
+                            context.startActivity(intent)
+                        }.onFailure {
+                            Toast.makeText(context, "无法打开浏览器，请手动访问 github.com 设置页", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(" 一键去 GitHub 生成只读 Token", fontSize = 13.sp)
+                }
                 Spacer(Modifier.height(10.dp))
 
                 OutlinedTextField(
@@ -664,4 +774,145 @@ fun SettingsScreen(
             Spacer(Modifier.height(18.dp))
         }
     }
+
+    if (state.showModelPicker && state.fetchedModels.isNotEmpty()) {
+        ModelPickerDialog(
+            allModels = state.fetchedModels,
+            selectedModel = state.modelName,
+            onPick = viewModel::pickModel,
+            onDismiss = viewModel::dismissModelPicker
+        )
+    }
+}
+
+@Composable
+private fun ModelPickerDialog(
+    allModels: List<String>,
+    selectedModel: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val visionCount = remember(allModels) { allModels.count { AiModelCatalogHelper.isLikelyVisionModel(it) } }
+    var search by remember { mutableStateOf("") }
+    var visionOnly by remember(allModels) { mutableStateOf(visionCount > 0) }
+    val filtered = remember(allModels, search, visionOnly) {
+        AiModelCatalogHelper.filterModels(allModels, search, visionOnly)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CalorieTrackerColors.Card,
+        title = {
+            Column {
+                Text("选择 AI 模型（共 ${allModels.size} 个）", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "拍照识餐请选择支持看图的视觉 / 多模态模型",
+                    fontSize = 11.sp,
+                    color = CalorieTrackerColors.TextSecondary
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("搜索模型名，如 gpt-4o / gemini / vl", fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectablePill(
+                        text = "推荐视觉 ($visionCount)",
+                        selected = visionOnly,
+                        onClick = { visionOnly = true }
+                    )
+                    SelectablePill(
+                        text = "全部 (${allModels.size})",
+                        selected = !visionOnly,
+                        onClick = { visionOnly = false }
+                    )
+                }
+                if (filtered.isEmpty()) {
+                    Text(
+                        "当前筛选无匹配模型，请切换到「全部」或修改搜索词。",
+                        fontSize = 12.sp,
+                        color = CalorieTrackerColors.TextHint
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 310.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filtered, key = { it }) { modelId ->
+                            val isSelected = modelId == selectedModel.trim()
+                            val isVision = AiModelCatalogHelper.isLikelyVisionModel(modelId)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onPick(modelId) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) CalorieTrackerColors.PrimarySoft else CalorieTrackerColors.Background,
+                                border = if (isSelected) BorderStroke(1.5.dp, CalorieTrackerColors.Primary) else null
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = modelId,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) CalorieTrackerColors.Primary else CalorieTrackerColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (isVision) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = CalorieTrackerColors.PrimarySoft
+                                            ) {
+                                                Text(
+                                                    text = "视觉",
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = CalorieTrackerColors.Primary
+                                                )
+                                            }
+                                        }
+                                        if (isSelected) {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = "已选中",
+                                                tint = CalorieTrackerColors.Primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        }
+    )
 }
