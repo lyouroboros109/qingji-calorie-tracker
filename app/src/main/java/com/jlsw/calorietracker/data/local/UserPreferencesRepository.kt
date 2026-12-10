@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.jlsw.calorietracker.core.calc.ActivityLevel
 import com.jlsw.calorietracker.core.calc.Gender
 import com.jlsw.calorietracker.core.calc.GoalMode
+import com.jlsw.calorietracker.core.calc.LossPace
 import com.jlsw.calorietracker.data.local.entity.AiProtocol
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -28,12 +29,20 @@ data class UserProfilePrefs(
     val targetWeightKg: Double = 53.0,
     val activityLevel: ActivityLevel = ActivityLevel.LIGHT,
     val goalMode: GoalMode = GoalMode.LOSE,
+    val lossPace: LossPace = LossPace.STANDARD,
     val dailyCalorieTarget: Int = 1500,
     val carbRatioPct: Int = 50,
     val proteinRatioPct: Int = 25,
     val fatRatioPct: Int = 25,
     val dailyWaterTargetMl: Int = 2000,
-    val includeExerciseInBudget: Boolean = true
+    val includeExerciseInBudget: Boolean = true,
+    val customBowlGrams: Int = 180,
+    val dailyStepTarget: Int = 8000,
+    val mealReminderEnabled: Boolean = false,
+    val breakfastTime: String = "08:30",
+    val lunchTime: String = "12:30",
+    val dinnerTime: String = "18:30",
+    val waterReminderEnabled: Boolean = false
 )
 
 data class AiConfigPrefs(
@@ -42,6 +51,12 @@ data class AiConfigPrefs(
     val baseUrl: String = "https://open.bigmodel.cn/api/paas/v4",
     val modelName: String = "glm-4v-flash",
     val apiKey: String = ""
+)
+
+data class UpdateConfigPrefs(
+    val githubRepo: String = "lyouroboros109/qingji-calorie-tracker",
+    val githubToken: String = "",
+    val autoCheckOnLaunch: Boolean = true
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -57,18 +72,30 @@ class UserPreferencesRepository(context: Context) {
         val TARGET_WEIGHT_KG = doublePreferencesKey("target_weight_kg")
         val ACTIVITY_LEVEL = stringPreferencesKey("activity_level")
         val GOAL_MODE = stringPreferencesKey("goal_mode")
+        val LOSS_PACE = stringPreferencesKey("loss_pace")
         val DAILY_CALORIE_TARGET = intPreferencesKey("daily_calorie_target")
         val CARB_RATIO_PCT = intPreferencesKey("carb_ratio_pct")
         val PROTEIN_RATIO_PCT = intPreferencesKey("protein_ratio_pct")
         val FAT_RATIO_PCT = intPreferencesKey("fat_ratio_pct")
         val DAILY_WATER_TARGET_ML = intPreferencesKey("daily_water_target_ml")
         val INCLUDE_EXERCISE_IN_BUDGET = booleanPreferencesKey("include_exercise_in_budget")
+        val CUSTOM_BOWL_GRAMS = intPreferencesKey("custom_bowl_grams")
+        val DAILY_STEP_TARGET = intPreferencesKey("daily_step_target")
+        val MEAL_REMINDER_ENABLED = booleanPreferencesKey("meal_reminder_enabled")
+        val BREAKFAST_TIME = stringPreferencesKey("breakfast_time")
+        val LUNCH_TIME = stringPreferencesKey("lunch_time")
+        val DINNER_TIME = stringPreferencesKey("dinner_time")
+        val WATER_REMINDER_ENABLED = booleanPreferencesKey("water_reminder_enabled")
 
         val AI_PRESET_ID = stringPreferencesKey("ai_preset_id")
         val AI_PROTOCOL = stringPreferencesKey("ai_protocol")
         val AI_BASE_URL = stringPreferencesKey("ai_base_url")
         val AI_MODEL_NAME = stringPreferencesKey("ai_model_name")
         val AI_API_KEY = stringPreferencesKey("ai_api_key")
+
+        val UPDATE_GITHUB_REPO = stringPreferencesKey("update_github_repo")
+        val UPDATE_GITHUB_TOKEN = stringPreferencesKey("update_github_token")
+        val UPDATE_AUTO_CHECK = booleanPreferencesKey("update_auto_check")
     }
 
     val profileFlow: Flow<UserProfilePrefs> = dataStore.data.map { prefs ->
@@ -86,12 +113,22 @@ class UserPreferencesRepository(context: Context) {
             goalMode = prefs[Keys.GOAL_MODE]?.let { name ->
                 GoalMode.entries.firstOrNull { it.name == name }
             } ?: GoalMode.LOSE,
+            lossPace = prefs[Keys.LOSS_PACE]?.let { name ->
+                LossPace.entries.firstOrNull { it.name == name }
+            } ?: LossPace.STANDARD,
             dailyCalorieTarget = prefs[Keys.DAILY_CALORIE_TARGET] ?: 1500,
             carbRatioPct = prefs[Keys.CARB_RATIO_PCT] ?: 50,
             proteinRatioPct = prefs[Keys.PROTEIN_RATIO_PCT] ?: 25,
             fatRatioPct = prefs[Keys.FAT_RATIO_PCT] ?: 25,
             dailyWaterTargetMl = prefs[Keys.DAILY_WATER_TARGET_ML] ?: 2000,
-            includeExerciseInBudget = prefs[Keys.INCLUDE_EXERCISE_IN_BUDGET] ?: true
+            includeExerciseInBudget = prefs[Keys.INCLUDE_EXERCISE_IN_BUDGET] ?: true,
+            customBowlGrams = prefs[Keys.CUSTOM_BOWL_GRAMS] ?: 180,
+            dailyStepTarget = prefs[Keys.DAILY_STEP_TARGET] ?: 8000,
+            mealReminderEnabled = prefs[Keys.MEAL_REMINDER_ENABLED] ?: false,
+            breakfastTime = prefs[Keys.BREAKFAST_TIME] ?: "08:30",
+            lunchTime = prefs[Keys.LUNCH_TIME] ?: "12:30",
+            dinnerTime = prefs[Keys.DINNER_TIME] ?: "18:30",
+            waterReminderEnabled = prefs[Keys.WATER_REMINDER_ENABLED] ?: false
         )
     }
 
@@ -107,9 +144,17 @@ class UserPreferencesRepository(context: Context) {
         )
     }
 
-    suspend fun getProfileOnce(): UserProfilePrefs = profileFlow.first()
+    val updateConfigFlow: Flow<UpdateConfigPrefs> = dataStore.data.map { prefs ->
+        UpdateConfigPrefs(
+            githubRepo = prefs[Keys.UPDATE_GITHUB_REPO] ?: "lyouroboros109/qingji-calorie-tracker",
+            githubToken = prefs[Keys.UPDATE_GITHUB_TOKEN] ?: "",
+            autoCheckOnLaunch = prefs[Keys.UPDATE_AUTO_CHECK] ?: true
+        )
+    }
 
+    suspend fun getProfileOnce(): UserProfilePrefs = profileFlow.first()
     suspend fun getAiConfigOnce(): AiConfigPrefs = aiConfigFlow.first()
+    suspend fun getUpdateConfigOnce(): UpdateConfigPrefs = updateConfigFlow.first()
 
     suspend fun saveProfile(profile: UserProfilePrefs) {
         dataStore.edit { prefs ->
@@ -121,12 +166,20 @@ class UserPreferencesRepository(context: Context) {
             prefs[Keys.TARGET_WEIGHT_KG] = profile.targetWeightKg
             prefs[Keys.ACTIVITY_LEVEL] = profile.activityLevel.name
             prefs[Keys.GOAL_MODE] = profile.goalMode.name
+            prefs[Keys.LOSS_PACE] = profile.lossPace.name
             prefs[Keys.DAILY_CALORIE_TARGET] = profile.dailyCalorieTarget
             prefs[Keys.CARB_RATIO_PCT] = profile.carbRatioPct
             prefs[Keys.PROTEIN_RATIO_PCT] = profile.proteinRatioPct
             prefs[Keys.FAT_RATIO_PCT] = profile.fatRatioPct
             prefs[Keys.DAILY_WATER_TARGET_ML] = profile.dailyWaterTargetMl
             prefs[Keys.INCLUDE_EXERCISE_IN_BUDGET] = profile.includeExerciseInBudget
+            prefs[Keys.CUSTOM_BOWL_GRAMS] = profile.customBowlGrams
+            prefs[Keys.DAILY_STEP_TARGET] = profile.dailyStepTarget
+            prefs[Keys.MEAL_REMINDER_ENABLED] = profile.mealReminderEnabled
+            prefs[Keys.BREAKFAST_TIME] = profile.breakfastTime
+            prefs[Keys.LUNCH_TIME] = profile.lunchTime
+            prefs[Keys.DINNER_TIME] = profile.dinnerTime
+            prefs[Keys.WATER_REMINDER_ENABLED] = profile.waterReminderEnabled
         }
     }
 
@@ -143,6 +196,14 @@ class UserPreferencesRepository(context: Context) {
             prefs[Keys.AI_BASE_URL] = config.baseUrl.trim()
             prefs[Keys.AI_MODEL_NAME] = config.modelName.trim()
             prefs[Keys.AI_API_KEY] = config.apiKey.trim()
+        }
+    }
+
+    suspend fun saveUpdateConfig(config: UpdateConfigPrefs) {
+        dataStore.edit { prefs ->
+            prefs[Keys.UPDATE_GITHUB_REPO] = config.githubRepo.trim()
+            prefs[Keys.UPDATE_GITHUB_TOKEN] = config.githubToken.trim()
+            prefs[Keys.UPDATE_AUTO_CHECK] = config.autoCheckOnLaunch
         }
     }
 }

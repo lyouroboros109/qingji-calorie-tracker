@@ -140,5 +140,21 @@ data class BodyMeasurementEntity(
     val hipCm: Double? = null,
     val chestCm: Double? = null,
     val thighCm: Double? = null,
-    val armCm: Double? = null
+    val armCm: Double? = null,
+    val bodyFatPct: Double? = null
+)
+
+@Serializable
+@Entity(tableName = "custom_foods")
+data class CustomFoodEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val category: String,
+    val kcalPer100g: Int,
+    val carbsPer100g: Double,
+    val proteinPer100g: Double,
+    val fatPer100g: Double,
+    val defaultUnitLabel: String = "份",
+    val defaultUnitGrams: Int = 100,
+    val createdAtEpochMs: Long
 )

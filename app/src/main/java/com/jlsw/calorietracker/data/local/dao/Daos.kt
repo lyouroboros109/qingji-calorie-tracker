@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.jlsw.calorietracker.data.local.entity.BodyMeasurementEntity
+import com.jlsw.calorietracker.data.local.entity.CustomFoodEntity
 import com.jlsw.calorietracker.data.local.entity.DailyStepEntity
 import com.jlsw.calorietracker.data.local.entity.ExerciseRecordEntity
 import com.jlsw.calorietracker.data.local.entity.FastingSessionEntity
@@ -22,6 +23,9 @@ interface MealDao {
     @Transaction
     @Query("SELECT * FROM meal_records WHERE date = :date ORDER BY createdAtEpochMs ASC")
     fun observeMealsByDate(date: String): Flow<List<MealWithItems>>
+
+    @Query("SELECT * FROM meal_items ORDER BY id DESC LIMIT :limit")
+    fun observeRecentItems(limit: Int = 40): Flow<List<MealItemEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMealRecord(record: MealRecordEntity): Long
@@ -165,5 +169,26 @@ interface BodyMeasurementDao {
     suspend fun getAll(): List<BodyMeasurementEntity>
 
     @Query("DELETE FROM body_measurements")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface CustomFoodDao {
+    @Query("SELECT * FROM custom_foods ORDER BY createdAtEpochMs DESC")
+    fun observeAll(): Flow<List<CustomFoodEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(food: CustomFoodEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(foods: List<CustomFoodEntity>)
+
+    @Query("DELETE FROM custom_foods WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM custom_foods ORDER BY id ASC")
+    suspend fun getAll(): List<CustomFoodEntity>
+
+    @Query("DELETE FROM custom_foods")
     suspend fun deleteAll()
 }

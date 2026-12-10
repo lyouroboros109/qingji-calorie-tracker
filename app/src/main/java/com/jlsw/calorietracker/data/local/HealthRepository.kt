@@ -3,6 +3,7 @@ package com.jlsw.calorietracker.data.local
 import androidx.room.withTransaction
 import com.jlsw.calorietracker.core.calc.StepCalorieCalculator
 import com.jlsw.calorietracker.data.local.entity.BodyMeasurementEntity
+import com.jlsw.calorietracker.data.local.entity.CustomFoodEntity
 import com.jlsw.calorietracker.data.local.entity.DailyStepEntity
 import com.jlsw.calorietracker.data.local.entity.ExerciseRecordEntity
 import com.jlsw.calorietracker.data.local.entity.FastingSessionEntity
@@ -26,11 +27,14 @@ class HealthRepository(
 ) {
     val profileFlow: Flow<UserProfilePrefs> = prefs.profileFlow
     val aiConfigFlow: Flow<AiConfigPrefs> = prefs.aiConfigFlow
+    val updateConfigFlow: Flow<UpdateConfigPrefs> = prefs.updateConfigFlow
 
     suspend fun getProfileOnce(): UserProfilePrefs = prefs.getProfileOnce()
     suspend fun getAiConfigOnce(): AiConfigPrefs = prefs.getAiConfigOnce()
+    suspend fun getUpdateConfigOnce(): UpdateConfigPrefs = prefs.getUpdateConfigOnce()
     suspend fun saveProfile(profile: UserProfilePrefs) = prefs.saveProfile(profile)
     suspend fun saveAiConfig(config: AiConfigPrefs) = prefs.saveAiConfig(config)
+    suspend fun saveUpdateConfig(config: UpdateConfigPrefs) = prefs.saveUpdateConfig(config)
 
     // Meals
     fun observeMealsByDate(date: String): Flow<List<MealWithItems>> =
@@ -171,6 +175,11 @@ class HealthRepository(
         )
     }
 
+    suspend fun updateFastingStartTime(session: FastingSessionEntity, newStartEpochMs: Long) {
+        val cappedStart = newStartEpochMs.coerceAtMost(System.currentTimeMillis())
+        db.fastingDao().update(session.copy(startEpochMs = cappedStart))
+    }
+
     suspend fun finishFasting(session: FastingSessionEntity, nowEpochMs: Long = System.currentTimeMillis()) {
         val elapsedMs = (nowEpochMs - session.startEpochMs).coerceAtLeast(0L)
         val targetMs = session.targetHours * 3_600_000L
@@ -198,7 +207,12 @@ class HealthRepository(
 
     suspend fun deleteBodyMeasurement(id: Long) = db.bodyMeasurementDao().deleteById(id)
 
-    // Safe JSON Backup
+    // Custom foods
+    fun observeCustomFoods(): Flow<List<CustomFoodEntity>> = db.customFoodDao().observeAll()
+    suspend fun saveCustomFood(entity: CustomFoodEntity) = db.customFoodDao().upsert(entity)
+    suspend fun deleteCustomFood(id: Long) = db.customFoodDao().deleteById(id)
+
+    // Safe JSON Backup (v2, excludes AI API Key & GitHub Token)
     suspend fun exportBackupJson(): String {
         val profile = prefs.getProfileOnce()
         val payload = BackupPayload(
@@ -212,12 +226,15 @@ class HealthRepository(
                 targetWeightKg = profile.targetWeightKg,
                 activityLevel = profile.activityLevel,
                 goalMode = profile.goalMode,
+                lossPace = profile.lossPace,
                 dailyCalorieTarget = profile.dailyCalorieTarget,
                 carbRatioPct = profile.carbRatioPct,
                 proteinRatioPct = profile.proteinRatioPct,
                 fatRatioPct = profile.fatRatioPct,
                 dailyWaterTargetMl = profile.dailyWaterTargetMl,
-                includeExerciseInBudget = profile.includeExerciseInBudget
+                includeExerciseInBudget = profile.includeExerciseInBudget,
+                customBowlGrams = profile.customBowlGrams,
+                dailyStepTarget = profile.dailyStepTarget
             ),
             mealRecords = db.mealDao().getAllMealRecords(),
             mealItems = db.mealDao().getAllMealItems(),
@@ -225,7 +242,8 @@ class HealthRepository(
             exerciseRecords = db.exerciseDao().getAll(),
             dailySteps = db.dailyStepDao().getAll(),
             fastingSessions = db.fastingDao().getAll(),
-            bodyMeasurements = db.bodyMeasurementDao().getAll()
+            bodyMeasurements = db.bodyMeasurementDao().getAll(),
+            customFoods = db.customFoodDao().getAll()
         )
         return BackupCodec.encode(payload)
     }
@@ -240,6 +258,7 @@ class HealthRepository(
                 db.dailyStepDao().deleteAll()
                 db.fastingDao().deleteAll()
                 db.bodyMeasurementDao().deleteAll()
+                db.customFoodDao().deleteAll()
 
                 if (decoded.mealRecords.isNotEmpty()) db.mealDao().insertMealRecords(decoded.mealRecords)
                 if (decoded.mealItems.isNotEmpty()) db.mealDao().insertMealItems(decoded.mealItems)
@@ -248,10 +267,12 @@ class HealthRepository(
                 if (decoded.dailySteps.isNotEmpty()) db.dailyStepDao().insertAll(decoded.dailySteps)
                 if (decoded.fastingSessions.isNotEmpty()) db.fastingDao().insertAll(decoded.fastingSessions)
                 if (decoded.bodyMeasurements.isNotEmpty()) db.bodyMeasurementDao().insertAll(decoded.bodyMeasurements)
+                if (decoded.customFoods.isNotEmpty()) db.customFoodDao().insertAll(decoded.customFoods)
             }
             val p = decoded.profile
+            val existing = prefs.getProfileOnce()
             prefs.saveProfile(
-                UserProfilePrefs(
+                existing.copy(
                     onboardingCompleted = true,
                     gender = p.gender,
                     age = p.age,
@@ -260,12 +281,15 @@ class HealthRepository(
                     targetWeightKg = p.targetWeightKg,
                     activityLevel = p.activityLevel,
                     goalMode = p.goalMode,
+                    lossPace = p.lossPace,
                     dailyCalorieTarget = p.dailyCalorieTarget,
                     carbRatioPct = p.carbRatioPct,
                     proteinRatioPct = p.proteinRatioPct,
                     fatRatioPct = p.fatRatioPct,
                     dailyWaterTargetMl = p.dailyWaterTargetMl,
-                    includeExerciseInBudget = p.includeExerciseInBudget
+                    includeExerciseInBudget = p.includeExerciseInBudget,
+                    customBowlGrams = p.customBowlGrams,
+                    dailyStepTarget = p.dailyStepTarget
                 )
             )
         }
