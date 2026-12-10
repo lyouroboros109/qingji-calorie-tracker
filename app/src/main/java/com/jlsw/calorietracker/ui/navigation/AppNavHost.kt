@@ -4,24 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -117,33 +112,15 @@ fun AppNavHost(container: AppContainer) {
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomBar = currentRoute in setOf(AppRoutes.HOME, AppRoutes.FASTING, AppRoutes.BODY)
 
-    Scaffold(
-        containerColor = CalorieTrackerColors.Background,
-        bottomBar = {
-            if (showBottomBar) {
-                BottomNavigationShell(
-                    currentRoute = currentRoute ?: AppRoutes.HOME,
-                    onSelectTab = { route ->
-                        if (route != currentRoute) {
-                            navController.navigate(route) {
-                                popUpTo(AppRoutes.HOME) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
-                    onOpenCamera = {
-                        sharedCameraViewModel.resetSession()
-                        navController.navigate(AppRoutes.CAMERA)
-                    }
-                )
-            }
-        }
-    ) { innerPadding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CalorieTrackerColors.Background)
+    ) {
         NavHost(
             navController = navController,
             startDestination = if (loadedProfile.onboardingCompleted) AppRoutes.HOME else AppRoutes.ONBOARDING,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.fillMaxSize()
         ) {
             composable(AppRoutes.ONBOARDING) {
                 val vm: OnboardingViewModel = viewModel(
@@ -278,102 +255,147 @@ fun AppNavHost(container: AppContainer) {
                 )
             }
         }
+
+        if (showBottomBar) {
+            FloatingPillBottomBar(
+                currentRoute = currentRoute ?: AppRoutes.HOME,
+                onSelectTab = { route ->
+                    if (route != currentRoute) {
+                        navController.navigate(route) {
+                            popUpTo(AppRoutes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+                onOpenCamera = {
+                    sharedCameraViewModel.resetSession()
+                    navController.navigate(AppRoutes.CAMERA)
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
     }
 
     AppUpdateDialog(viewModel = sharedUpdateViewModel)
 }
 
 @Composable
-private fun BottomNavigationShell(
+private fun FloatingPillBottomBar(
     currentRoute: String,
     onSelectTab: (String) -> Unit,
-    onOpenCamera: () -> Unit
+    onOpenCamera: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = CalorieTrackerColors.Card,
-        shadowElevation = 6.dp
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
+        // Zumo-inspired floating dark charcoal pill dock
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = CalorieTrackerColors.DockBackground,
+            shadowElevation = 10.dp
         ) {
-            BottomTabItem(
-                icon = Icons.Rounded.Home,
-                label = "首页",
-                selected = currentRoute == AppRoutes.HOME,
-                onClick = { onSelectTab(AppRoutes.HOME) }
-            )
-
-            Surface(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable(onClick = onOpenCamera),
-                shape = RoundedCornerShape(24.dp),
-                color = CalorieTrackerColors.PrimaryGreen
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CameraAlt,
-                        contentDescription = "拍照记餐",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "拍照记餐",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                DockTabPill(
+                    icon = Icons.Rounded.Home,
+                    label = "首页",
+                    selected = currentRoute == AppRoutes.HOME,
+                    onClick = { onSelectTab(AppRoutes.HOME) }
+                )
+                DockTabPill(
+                    icon = Icons.Rounded.Timer,
+                    label = "轻断食",
+                    selected = currentRoute == AppRoutes.FASTING,
+                    onClick = { onSelectTab(AppRoutes.FASTING) }
+                )
+                DockTabPill(
+                    icon = Icons.Rounded.AccessibilityNew,
+                    label = "身体",
+                    selected = currentRoute == AppRoutes.BODY,
+                    onClick = { onSelectTab(AppRoutes.BODY) }
+                )
             }
+        }
 
-            BottomTabItem(
-                icon = Icons.Rounded.Timer,
-                label = "轻断食",
-                selected = currentRoute == AppRoutes.FASTING,
-                onClick = { onSelectTab(AppRoutes.FASTING) }
-            )
-
-            BottomTabItem(
-                icon = Icons.Rounded.AccessibilityNew,
-                label = "身体",
-                selected = currentRoute == AppRoutes.BODY,
-                onClick = { onSelectTab(AppRoutes.BODY) }
-            )
+        // Macro-Tracker / Zumo detached soft-violet log action pill
+        Surface(
+            modifier = Modifier
+                .clip(RoundedCornerShape(32.dp))
+                .clickable(onClick = onOpenCamera),
+            shape = RoundedCornerShape(32.dp),
+            color = CalorieTrackerColors.Primary,
+            shadowElevation = 10.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "拍餐记录",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "记餐",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun BottomTabItem(
+private fun DockTabPill(
     icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val tint = if (selected) CalorieTrackerColors.PrimaryGreen else CalorieTrackerColors.TextHint
-    Column(
+    val bg = if (selected) CalorieTrackerColors.DockActivePill else Color.Transparent
+    val fg = if (selected) CalorieTrackerColors.DockActiveContent else CalorieTrackerColors.DockContent
+    Surface(
         modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        color = bg
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = tint
-        )
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (selected) 14.dp else 12.dp,
+                vertical = 10.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = fg,
+                modifier = Modifier.size(20.dp)
+            )
+            if (selected) {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = fg
+                )
+            }
+        }
     }
 }

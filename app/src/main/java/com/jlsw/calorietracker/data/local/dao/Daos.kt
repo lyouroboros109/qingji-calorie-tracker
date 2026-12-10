@@ -18,11 +18,27 @@ import com.jlsw.calorietracker.data.local.entity.MealWithItems
 import com.jlsw.calorietracker.data.local.entity.WaterRecordEntity
 import kotlinx.coroutines.flow.Flow
 
+data class DailyKcalTotal(
+    val date: String,
+    val totalKcal: Int
+)
+
 @Dao
 interface MealDao {
     @Transaction
     @Query("SELECT * FROM meal_records WHERE date = :date ORDER BY createdAtEpochMs ASC")
     fun observeMealsByDate(date: String): Flow<List<MealWithItems>>
+
+    @Query(
+        """
+        SELECT mr.date AS date, COALESCE(SUM(mi.kcal), 0) AS totalKcal
+        FROM meal_records mr
+        LEFT JOIN meal_items mi ON mr.id = mi.mealRecordId
+        WHERE mr.date BETWEEN :fromDate AND :toDate
+        GROUP BY mr.date
+        """
+    )
+    fun observeDailyKcalBetween(fromDate: String, toDate: String): Flow<List<DailyKcalTotal>>
 
     @Query("SELECT * FROM meal_items ORDER BY id DESC LIMIT :limit")
     fun observeRecentItems(limit: Int = 40): Flow<List<MealItemEntity>>

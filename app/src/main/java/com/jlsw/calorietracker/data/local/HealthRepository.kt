@@ -14,6 +14,7 @@ import com.jlsw.calorietracker.data.local.entity.MealType
 import com.jlsw.calorietracker.data.local.entity.MealWithItems
 import com.jlsw.calorietracker.data.local.entity.WaterRecordEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.io.File
 import java.time.LocalDate
 
@@ -40,6 +41,11 @@ class HealthRepository(
     // Meals
     fun observeMealsByDate(date: String): Flow<List<MealWithItems>> =
         db.mealDao().observeMealsByDate(date)
+
+    fun observeDailyKcalBetween(fromDate: String, toDate: String): Flow<Map<String, Int>> =
+        db.mealDao().observeDailyKcalBetween(fromDate, toDate).map { list ->
+            list.associate { it.date to it.totalKcal }
+        }
 
     suspend fun saveMeal(
         date: String,
