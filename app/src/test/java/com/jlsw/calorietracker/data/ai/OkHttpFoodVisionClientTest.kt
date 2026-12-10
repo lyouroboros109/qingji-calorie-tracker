@@ -1,0 +1,128 @@
+package com.jlsw.calorietracker.data.ai
+
+import com.jlsw.calorietracker.data.local.AiConfigPrefs
+import com.jlsw.calorietracker.data.local.entity.AiProtocol
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class OkHttpFoodVisionClientTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var client: OkHttpFoodVisionClient
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        client = OkHttpFoodVisionClient()
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun `blank api key fails fast with MissingApiKey`() = runTest {
+        val config = AiConfigPrefs(
+            presetId = "zhipu_glm4v_flash",
+            protocol = AiProtocol.OPENAI_COMPATIBLE,
+            baseUrl = server.url("/v1").toString(),
+            modelName = "glm-4v-flash",
+            apiKey = "   "
+        )
+        val result = client.analyzeFood(config, "AAAA", null)
+        assertTrue(result.exceptionOrNull() is VisionException.MissingApiKey)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `openai compatible request sends bearer token and parses vision json`() = runTest {
+        val innerJson = """{"sceneType":"meal","mealSummary":"鸡蛋","oilAndSauceNote":"","items":[{"name":"水煮蛋","estimatedGrams":55,"kcal":78,"carbsG":0.6,"proteinG":6.5,"fatG":5.3,"portionHint":"1个","confidence":0.95}]}"""
+        val responseBody = """{"choices":[{"message":{"content":${kotlinx.serialization.json.JsonPrimitive(innerJson)}}}]}"""
+        server.enqueue(MockResponse().setResponseCode(200).setBody(responseBody))
+
+        val config = AiConfigPrefs(
+            presetId = "zhipu_glm4v_flash",
+            protocol = AiProtocol.OPENAI_COMPATIBLE,
+            baseUrl = server.url("/api/paas/v4").toString().trimEnd('/'),
+            modelName = "glm-4v-flash",
+            apiKey = "test-secret-key"
+        )
+
+        val result = client.analyzeFood(config, "BASE64IMG", "一个鸡蛋").getOrThrow()
+        assertEquals(1, result.items.size)
+        assertEquals("水煮蛋", result.items[0].name)
+
+        val recorded = server.takeRequest()
+        assertEquals("/api/paas/v4/chat/completions", recorded.path)
+        assertEquals("Bearer test-secret-key", recorded.getHeader("Authorization"))
+        val bodyStr = recorded.body.readUtf8()
+        assertTrue(bodyStr.contains("data:image/jpeg;base64,BASE64IMG"))
+        assertTrue(bodyStr.contains("一个鸡蛋"))
+    }
+
+    @Test
+    fun `gemini native request posts inline_data and parses candidate text`() = runTest {
+        val innerJson = """{"sceneType":"meal","mealSummary":"牛奶","oilAndSauceNote":"","items":[{"name":"纯牛奶","estimatedGrams":250,"kcal":160,"carbsG":12.0,"proteinG":8.0,"fatG":8.8,"portionHint":"1盒","confidence":0.92}]}"""
+        val responseBody = """{"candidates":[{"content":{"parts":[{"text":${kotlinx.serialization.json.JsonPrimitive(innerJson)}}]}}]}"""
+        server.enqueue(MockResponse().setResponseCode(200).setBody(responseBody))
+
+        val config = AiConfigPrefs(
+            presetId = "gemini_25_flash",
+            protocol = AiProtocol.GEMINI_NATIVE,
+            baseUrl = server.url("").toString().trimEnd('/'),
+            modelName = "gemini-2.5-flash",
+            apiKey = "gem-key-123"
+        )
+
+        val result = client.analyzeFood(config, "GEMBASE64", null).getOrThrow()
+        assertEquals("纯牛奶", result.items.single().name)
+
+        val recorded = server.takeRequest()
+        assertEquals("/v1beta/models/gemini-2.5-flash:generateContent?key=gem-key-123", recorded.path)
+        val bodyStr = recorded.body.readUtf8()
+        assertTrue(bodyStr.contains("inline_data"))
+        assertTrue(bodyStr.contains("GEMBASE64"))
+    }
+
+    @Test
+    fun `maps 401 to AuthFailed and 429 to RateLimited`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":{"message":"invalid key"}}"""))
+        server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":{"message":"quota exceeded"}}"""))
+
+        val config = AiConfigPrefs(
+            presetId = "custom",
+            protocol = AiProtocol.OPENAI_COMPATIBLE,
+            baseUrl = server.url("/v1").toString().trimEnd('/'),
+            modelName = "test-model",
+            apiKey = "k"
+        )
+
+        assertTrue(client.analyzeFood(config, "IMG", null).exceptionOrNull() is VisionException.AuthFailed)
+        assertTrue(client.analyzeFood(config, "IMG", null).exceptionOrNull() is VisionException.RateLimited)
+    }
+
+    @Test
+    fun `testConnection returns success on 200 and AuthFailed on 401`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"unauthorized"}"""))
+
+        val config = AiConfigPrefs(
+            presetId = "custom",
+            protocol = AiProtocol.OPENAI_COMPATIBLE,
+            baseUrl = server.url("/v1").toString().trimEnd('/'),
+            modelName = "test-model",
+            apiKey = "k"
+        )
+
+        assertTrue(client.testConnection(config).isSuccess)
+        assertTrue(client.testConnection(config).exceptionOrNull() is VisionException.AuthFailed)
+    }
+}

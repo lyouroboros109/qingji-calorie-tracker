@@ -1,0 +1,20 @@
+package com.jlsw.calorietracker.data.ai
+
+import com.jlsw.calorietracker.data.local.AiConfigPrefs
+
+interface FoodVisionClient {
+    suspend fun analyzeFood(
+        config: AiConfigPrefs,
+        imageBase64: String,
+        userHint: String?
+    ): Result<FoodVisionResult>
+
+    suspend fun reviseFood(
+        config: AiConfigPrefs,
+        imageBase64: String,
+        previousResult: FoodVisionResult,
+        correctionText: String
+    ): Result<FoodVisionResult>
+
+    suspend fun testConnection(config: AiConfigPrefs): Result<String>
+}
