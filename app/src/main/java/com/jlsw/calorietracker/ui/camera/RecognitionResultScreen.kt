@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -55,6 +56,7 @@ import coil.compose.AsyncImage
 import com.jlsw.calorietracker.data.local.entity.MealType
 import com.jlsw.calorietracker.ui.components.SelectablePill
 import com.jlsw.calorietracker.ui.components.WarmCard
+import com.jlsw.calorietracker.ui.food.PortionGuideDialog
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
 import java.io.File
 import kotlin.math.max
@@ -63,6 +65,7 @@ import kotlin.math.roundToInt
 @Composable
 fun RecognitionResultScreen(
     viewModel: CameraViewModel,
+    customBowlGrams: Int = 180,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onSaved: () -> Unit
@@ -70,6 +73,7 @@ fun RecognitionResultScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var correctionInput by remember { mutableStateOf("") }
     var showAddManualItemDialog by remember { mutableStateOf(false) }
+    var showPortionGuide by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -83,15 +87,27 @@ fun RecognitionResultScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = {
-                viewModel.discardUnusedThumbnail()
-                onBack()
-            }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    viewModel.discardUnusedThumbnail()
+                    onBack()
+                }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                }
+                Text("识别结果确认", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            Text("识别结果确认", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { showPortionGuide = true }) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.HelpOutline,
+                    contentDescription = null,
+                    tint = CalorieTrackerColors.PrimaryGreen,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(" 估重参考", color = CalorieTrackerColors.PrimaryGreen, fontSize = 13.sp)
+            }
         }
 
         LazyColumn(
@@ -150,8 +166,15 @@ fun RecognitionResultScreen(
                                     )
                                 }
                             } else if (state.isLoading) {
-                                Text("AI 正在识别每道菜与估算克重...", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (state.textMealDescription.isNotBlank()) "AI 正在解析文字并估算每道菜热量..." else "AI 正在识别每道菜与估算克重...",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 Text("通常需要 2~5 秒，请稍候", fontSize = 12.sp, color = CalorieTrackerColors.TextSecondary)
+                            } else if (state.textMealDescription.isNotBlank()) {
+                                Text("文字记餐描述", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(state.textMealDescription, fontSize = 12.sp, color = CalorieTrackerColors.TextSecondary)
                             } else {
                                 Text("照片已保留", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                 Text("可以重试识别，或直接保留照片手动填热量", fontSize = 12.sp, color = CalorieTrackerColors.TextSecondary)
@@ -269,7 +292,7 @@ fun RecognitionResultScreen(
                 }
 
                 // One-sentence AI revision card
-                if (state.photoBase64 != null && state.items.isNotEmpty()) {
+                if (state.canReviseWithAi && state.items.isNotEmpty()) {
                     item {
                         WarmCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
                             Row(
@@ -360,6 +383,13 @@ fun RecognitionResultScreen(
                 showAddManualItemDialog = false
                 viewModel.addManualItemToResult(name = name, kcal = kcal, grams = grams)
             }
+        )
+    }
+
+    if (showPortionGuide) {
+        PortionGuideDialog(
+            customBowlGrams = customBowlGrams,
+            onDismiss = { showPortionGuide = false }
         )
     }
 }

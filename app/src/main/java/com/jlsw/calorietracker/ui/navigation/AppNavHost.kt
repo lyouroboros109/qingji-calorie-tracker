@@ -45,9 +45,12 @@ import com.jlsw.calorietracker.ui.body.BodyScreen
 import com.jlsw.calorietracker.ui.body.BodyViewModel
 import com.jlsw.calorietracker.ui.camera.CameraCaptureScreen
 import com.jlsw.calorietracker.ui.camera.CameraViewModel
+import com.jlsw.calorietracker.ui.camera.ImageCropScreen
 import com.jlsw.calorietracker.ui.camera.RecognitionResultScreen
 import com.jlsw.calorietracker.ui.fasting.FastingScreen
 import com.jlsw.calorietracker.ui.fasting.FastingViewModel
+import com.jlsw.calorietracker.ui.food.FoodSearchScreen
+import com.jlsw.calorietracker.ui.food.FoodSearchViewModel
 import com.jlsw.calorietracker.ui.home.HomeScreen
 import com.jlsw.calorietracker.ui.home.HomeViewModel
 import com.jlsw.calorietracker.ui.onboarding.OnboardingScreen
@@ -60,7 +63,9 @@ object AppRoutes {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val CAMERA = "camera"
+    const val CROP = "crop"
     const val RESULT = "result"
+    const val FOOD_SEARCH = "food_search"
     const val FASTING = "fasting"
     const val BODY = "body"
     const val SETTINGS = "settings"
@@ -107,6 +112,7 @@ fun AppNavHost(container: AppContainer) {
                         }
                     },
                     onOpenCamera = {
+                        sharedCameraViewModel.resetSession()
                         navController.navigate(AppRoutes.CAMERA)
                     }
                 )
@@ -141,13 +147,19 @@ fun AppNavHost(container: AppContainer) {
                 HomeScreen(
                     viewModel = vm,
                     onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) },
-                    onOpenCamera = { navController.navigate(AppRoutes.CAMERA) }
+                    onOpenCamera = {
+                        sharedCameraViewModel.resetSession()
+                        navController.navigate(AppRoutes.CAMERA)
+                    }
                 )
             }
             composable(AppRoutes.CAMERA) {
                 CameraCaptureScreen(
                     viewModel = sharedCameraViewModel,
                     onClose = { navController.popBackStack() },
+                    onNavigateToCrop = {
+                        navController.navigate(AppRoutes.CROP)
+                    },
                     onNavigateToResult = {
                         navController.navigate(AppRoutes.RESULT)
                     },
@@ -156,13 +168,55 @@ fun AppNavHost(container: AppContainer) {
                     }
                 )
             }
+            composable(AppRoutes.CROP) {
+                val camState by sharedCameraViewModel.uiState.collectAsStateWithLifecycle()
+                ImageCropScreen(
+                    imageUri = camState.pendingCropUri,
+                    onBack = {
+                        sharedCameraViewModel.clearPendingCropAndCleanup()
+                        navController.popBackStack()
+                    },
+                    onSkipCrop = { uri ->
+                        sharedCameraViewModel.processImageAndAnalyze(uri, cropRect = null) {
+                            navController.navigate(AppRoutes.RESULT) {
+                                popUpTo(AppRoutes.CROP) { inclusive = true }
+                            }
+                        }
+                    },
+                    onConfirmCrop = { uri, rect ->
+                        sharedCameraViewModel.processImageAndAnalyze(uri, cropRect = rect) {
+                            navController.navigate(AppRoutes.RESULT) {
+                                popUpTo(AppRoutes.CROP) { inclusive = true }
+                            }
+                        }
+                    }
+                )
+            }
             composable(AppRoutes.RESULT) {
                 RecognitionResultScreen(
                     viewModel = sharedCameraViewModel,
+                    customBowlGrams = loadedProfile.customBowlGrams,
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) },
                     onSaved = {
                         navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
+            }
+            composable(AppRoutes.FOOD_SEARCH) {
+                val vm: FoodSearchViewModel = viewModel(
+                    factory = FoodSearchViewModel.factory(
+                        container.foodLibraryRepository,
+                        container.healthRepository
+                    )
+                )
+                FoodSearchScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                    onAnalyzeTextMeal = { mealType, desc ->
+                        sharedCameraViewModel.analyzeTextMeal(desc, mealType) {
+                            navController.navigate(AppRoutes.RESULT)
+                        }
                     }
                 )
             }

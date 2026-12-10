@@ -9,6 +9,7 @@ import com.jlsw.calorietracker.core.calc.NutritionSnapshot
 import com.jlsw.calorietracker.data.ai.FoodVisionClient
 import com.jlsw.calorietracker.data.ai.FoodVisionResult
 import com.jlsw.calorietracker.data.ai.ImagePreprocessor
+import com.jlsw.calorietracker.data.ai.NormalizedCropRect
 import com.jlsw.calorietracker.data.ai.RecognizedFoodItem
 import com.jlsw.calorietracker.data.ai.SceneType
 import com.jlsw.calorietracker.data.ai.VisionException
@@ -84,8 +85,10 @@ data class EditableFoodItem(
 }
 
 data class CameraUiState(
+    val pendingCropUri: Uri? = null,
     val photoBase64: String? = null,
     val thumbnailPath: String? = null,
+    val textMealDescription: String = "",
     val userHint: String = "",
     val mealType: MealType = defaultMealTypeForNow(),
     val sceneType: SceneType = SceneType.MEAL,
@@ -102,6 +105,7 @@ data class CameraUiState(
     val totalCarbsG: Double get() = items.sumOf { it.carbsG }
     val totalProteinG: Double get() = items.sumOf { it.proteinG }
     val totalFatG: Double get() = items.sumOf { it.fatG }
+    val canReviseWithAi: Boolean get() = photoBase64 != null || textMealDescription.isNotBlank()
 }
 
 fun defaultMealTypeForNow(hour: Int = LocalTime.now().hour): MealType = when {
@@ -125,20 +129,45 @@ class CameraRecognitionEngine(
         return applyResult(currentState, result)
     }
 
+    suspend fun analyzeText(currentState: CameraUiState, mealDescription: String): CameraUiState {
+        val clean = mealDescription.trim()
+        if (clean.isBlank()) {
+            return currentState.copy(isLoading = false, errorMessage = "请先输入这一餐吃了什么")
+        }
+        val config = loadAiConfig()
+        val stateWithText = currentState.copy(
+            photoBase64 = null,
+            thumbnailPath = null,
+            textMealDescription = clean
+        )
+        val result = visionClient.analyzeFoodText(config, clean)
+        return applyResult(stateWithText, result)
+    }
+
     suspend fun revise(currentState: CameraUiState, correctionText: String): CameraUiState {
-        val base64 = currentState.photoBase64
-            ?: return currentState.copy(isRevising = false, errorMessage = "缺少原图，无法重新估算")
         if (correctionText.isBlank()) return currentState.copy(isRevising = false)
 
-        val config = loadAiConfig()
-        val previous = FoodVisionResult(
-            sceneType = currentState.sceneType,
-            mealSummary = currentState.mealSummary,
-            oilAndSauceNote = currentState.oilAndSauceNote,
-            items = currentState.items.map { it.toRecognized() }
-        )
-        val result = visionClient.reviseFood(config, base64, previous, correctionText)
-        return applyResult(currentState, result)
+        val base64 = currentState.photoBase64
+        if (base64 != null) {
+            val config = loadAiConfig()
+            val previous = FoodVisionResult(
+                sceneType = currentState.sceneType,
+                mealSummary = currentState.mealSummary,
+                oilAndSauceNote = currentState.oilAndSauceNote,
+                items = currentState.items.map { it.toRecognized() }
+            )
+            val result = visionClient.reviseFood(config, base64, previous, correctionText)
+            return applyResult(currentState, result)
+        }
+
+        if (currentState.textMealDescription.isNotBlank()) {
+            val combined = "${currentState.textMealDescription}；补充修正：${correctionText.trim()}"
+            val config = loadAiConfig()
+            val result = visionClient.analyzeFoodText(config, combined)
+            return applyResult(currentState.copy(textMealDescription = combined), result)
+        }
+
+        return currentState.copy(isRevising = false, errorMessage = "缺少原图或文字描述，无法重新估算")
     }
 
     private fun applyResult(
@@ -203,10 +232,28 @@ class CameraViewModel(
         _uiState.update { it.copy(mealType = type) }
     }
 
-    fun processImageAndAnalyze(uri: Uri, onReadyForResultScreen: () -> Unit) {
+    fun setPendingCropUri(uri: Uri?) {
+        _uiState.update { it.copy(pendingCropUri = uri) }
+    }
+
+    fun clearPendingCropAndCleanup() {
+        val uri = _uiState.value.pendingCropUri
+        if (uri != null) {
+            cleanupTempCapture(uri)
+        }
+        _uiState.update { it.copy(pendingCropUri = null) }
+    }
+
+    fun processImageAndAnalyze(
+        uri: Uri,
+        cropRect: NormalizedCropRect? = null,
+        onReadyForResultScreen: () -> Unit
+    ) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
+                    pendingCropUri = null,
+                    textMealDescription = "",
                     isLoading = true,
                     errorMessage = null,
                     isMissingApiKey = false,
@@ -215,7 +262,7 @@ class CameraViewModel(
             }
             onReadyForResultScreen()
 
-            val prepared = imagePreprocessor.prepare(uri).getOrElse { err ->
+            val prepared = imagePreprocessor.prepare(uri, cropRect).getOrElse { err ->
                 cleanupTempCapture(uri)
                 _uiState.update {
                     it.copy(
@@ -238,10 +285,35 @@ class CameraViewModel(
         }
     }
 
+    fun analyzeTextMeal(
+        description: String,
+        mealType: MealType? = null,
+        onReadyForResultScreen: () -> Unit
+    ) {
+        val clean = description.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update {
+                CameraUiState(
+                    mealType = mealType ?: defaultMealTypeForNow(),
+                    textMealDescription = clean,
+                    isLoading = true
+                )
+            }
+            onReadyForResultScreen()
+            _uiState.value = engine.analyzeText(_uiState.value, clean)
+        }
+    }
+
     fun retryAnalyze() {
         viewModelScope.launch {
+            val state = _uiState.value
             _uiState.update { it.copy(isLoading = true, errorMessage = null, isMissingApiKey = false) }
-            _uiState.value = engine.analyze(_uiState.value)
+            _uiState.value = if (state.photoBase64 != null) {
+                engine.analyze(_uiState.value)
+            } else {
+                engine.analyzeText(_uiState.value, state.textMealDescription)
+            }
         }
     }
 

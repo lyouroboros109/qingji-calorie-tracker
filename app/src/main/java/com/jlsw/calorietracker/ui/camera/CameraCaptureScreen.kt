@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FlashOff
@@ -71,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jlsw.calorietracker.data.local.entity.MealType
 import com.jlsw.calorietracker.ui.components.SelectablePill
 import com.jlsw.calorietracker.ui.components.WarmCard
+import com.jlsw.calorietracker.ui.food.AiTextMealDialog
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
 import java.io.File
 import java.util.UUID
@@ -79,6 +81,7 @@ import java.util.UUID
 fun CameraCaptureScreen(
     viewModel: CameraViewModel,
     onClose: () -> Unit,
+    onNavigateToCrop: () -> Unit,
     onNavigateToResult: () -> Unit,
     onQuickManualSaved: () -> Unit
 ) {
@@ -94,6 +97,7 @@ fun CameraCaptureScreen(
     }
     var flashOn by remember { mutableStateOf(false) }
     var showQuickManualDialog by remember { mutableStateOf(false) }
+    var showAiTextDialog by remember { mutableStateOf(false) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -106,12 +110,12 @@ fun CameraCaptureScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            viewModel.processImageAndAnalyze(uri, onNavigateToResult)
+            viewModel.setPendingCropUri(uri)
+            onNavigateToCrop()
         }
     }
 
     LaunchedEffect(Unit) {
-        viewModel.resetSession()
         if (!hasCameraPermission) {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
@@ -231,12 +235,33 @@ fun CameraCaptureScreen(
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
+                        .clickable { showAiTextDialog = true },
+                    shape = RoundedCornerShape(20.dp),
+                    color = CalorieTrackerColors.PrimaryGreen.copy(alpha = 0.85f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text("文字记餐", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable { showQuickManualDialog = true },
                     shape = RoundedCornerShape(20.dp),
                     color = Color.Black.copy(alpha = 0.5f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -244,9 +269,9 @@ fun CameraCaptureScreen(
                             Icons.Rounded.EditNote,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Text("快速手记", color = Color.White, fontSize = 13.sp)
+                        Text("快速手记", color = Color.White, fontSize = 12.sp)
                     }
                 }
             }
@@ -336,9 +361,8 @@ fun CameraCaptureScreen(
                                 ContextCompat.getMainExecutor(context),
                                 object : ImageCapture.OnImageSavedCallback {
                                     override fun onImageSaved(res: ImageCapture.OutputFileResults) {
-                                        viewModel.processImageAndAnalyze(Uri.fromFile(tempFile)) {
-                                            onNavigateToResult()
-                                        }
+                                        viewModel.setPendingCropUri(Uri.fromFile(tempFile))
+                                        onNavigateToCrop()
                                     }
 
                                     override fun onError(exception: ImageCaptureException) {
@@ -366,6 +390,17 @@ fun CameraCaptureScreen(
             onConfirm = { mealType, name, kcal, c, p, f ->
                 showQuickManualDialog = false
                 viewModel.saveQuickManualMeal(mealType, name, kcal, c, p, f, onQuickManualSaved)
+            }
+        )
+    }
+
+    if (showAiTextDialog) {
+        AiTextMealDialog(
+            initialMealType = state.mealType,
+            onDismiss = { showAiTextDialog = false },
+            onAnalyze = { mealType, desc ->
+                showAiTextDialog = false
+                viewModel.analyzeTextMeal(desc, mealType, onNavigateToResult)
             }
         )
     }

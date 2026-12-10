@@ -14,9 +14,11 @@ import org.junit.Test
 
 private class FakeFoodVisionClient(
     private val analyzeResponse: Result<FoodVisionResult>,
-    private val reviseResponse: Result<FoodVisionResult> = analyzeResponse
+    private val reviseResponse: Result<FoodVisionResult> = analyzeResponse,
+    private val textResponse: Result<FoodVisionResult> = analyzeResponse
 ) : FoodVisionClient {
     var lastCorrection: String? = null
+    var lastTextDescription: String? = null
 
     override suspend fun analyzeFood(
         config: AiConfigPrefs,
@@ -27,7 +29,10 @@ private class FakeFoodVisionClient(
     override suspend fun analyzeFoodText(
         config: AiConfigPrefs,
         mealDescription: String
-    ): Result<FoodVisionResult> = analyzeResponse
+    ): Result<FoodVisionResult> {
+        lastTextDescription = mealDescription
+        return textResponse
+    }
 
     override suspend fun reviseFood(
         config: AiConfigPrefs,
@@ -133,5 +138,41 @@ class CameraViewModelTest {
         assertTrue(res.isMissingApiKey)
         assertEquals("/tmp/keep.jpg", res.thumbnailPath)
         assertTrue(res.errorMessage!!.contains("API Key"))
+    }
+
+    @Test
+    fun `text meal analysis populates items without photo and supports follow-up revision`() = runTest {
+        val textParsed = FoodVisionResult(
+            sceneType = SceneType.MEAL,
+            mealSummary = "米饭配番茄炒蛋",
+            oilAndSauceNote = "含约8g炒菜油",
+            items = listOf(
+                RecognizedFoodItem("白米饭", 120.0, 139, 31.1, 3.1, 0.4, "半碗", 0.9f, false, null),
+                RecognizedFoodItem("番茄炒蛋", 180.0, 215, 9.0, 11.5, 14.2, "半盘", 0.85f, false, null)
+            )
+        )
+        val fakeClient = FakeFoodVisionClient(
+            analyzeResponse = Result.success(textParsed),
+            textResponse = Result.success(textParsed)
+        )
+        val engine = CameraRecognitionEngine(
+            visionClient = fakeClient,
+            loadAiConfig = { AiConfigPrefs(apiKey = "test-key") }
+        )
+
+        val res = engine.analyzeText(
+            currentState = CameraUiState(),
+            mealDescription = "半碗米饭 + 番茄炒蛋"
+        )
+        assertFalse(res.isLoading)
+        assertEquals("半碗米饭 + 番茄炒蛋", fakeClient.lastTextDescription)
+        assertEquals(2, res.items.size)
+        assertEquals(354, res.totalKcal)
+        assertEquals(null, res.photoBase64)
+        assertEquals("半碗米饭 + 番茄炒蛋", res.textMealDescription)
+
+        val revised = engine.revise(res, "米饭没吃")
+        assertTrue(fakeClient.lastTextDescription!!.contains("米饭没吃"))
+        assertFalse(revised.isRevising)
     }
 }
