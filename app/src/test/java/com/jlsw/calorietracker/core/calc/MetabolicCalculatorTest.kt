@@ -1,6 +1,7 @@
 package com.jlsw.calorietracker.core.calc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -8,8 +9,6 @@ class MetabolicCalculatorTest {
 
     @Test
     fun `male moderate maintain computes Mifflin-St Jeor BMR TDEE and macros`() {
-        // BMR = 10*70 + 6.25*175 - 5*30 + 5 = 700 + 1093.75 - 150 + 5 = 1648.75 -> 1649
-        // TDEE = 1648.75 * 1.55 = 2555.5625 -> 2556
         val targets = MetabolicCalculator.calculateTargets(
             gender = Gender.MALE,
             age = 30,
@@ -21,10 +20,10 @@ class MetabolicCalculatorTest {
         assertEquals(1649, targets.bmr)
         assertEquals(2556, targets.tdee)
         assertEquals(2556, targets.calorieTarget)
-        assertEquals(320, targets.carbTargetG)    // 2556 * 0.50 / 4 = 319.5 -> 320
-        assertEquals(160, targets.proteinTargetG) // 2556 * 0.25 / 4 = 159.75 -> 160
-        assertEquals(71, targets.fatTargetG)      // 2556 * 0.25 / 9 = 71.0 -> 71
-        assertEquals(2300, targets.waterTargetMl) // 70 * 33 = 2310 -> rounded to nearest 50 = 2300
+        assertEquals(320, targets.carbTargetG)
+        assertEquals(160, targets.proteinTargetG)
+        assertEquals(71, targets.fatTargetG)
+        assertEquals(2300, targets.waterTargetMl)
     }
 
     @Test
@@ -38,7 +37,7 @@ class MetabolicCalculatorTest {
             goal = GoalMode.LOSE
         )
         assertEquals(1200, targets.calorieTarget)
-        assertEquals(1500, targets.waterTargetMl) // 45*33=1485 -> clamped to 1500
+        assertEquals(1500, targets.waterTargetMl)
     }
 
     @Test
@@ -67,5 +66,39 @@ class MetabolicCalculatorTest {
         )
         assertEquals(targets.tdee + 300, targets.calorieTarget)
         assertEquals(3500, targets.waterTargetMl)
+    }
+
+    @Test
+    fun `loss pace applies gentle standard and strict deficits cleanly`() {
+        val gentle = MetabolicCalculator.calculateTargets(
+            Gender.MALE, 30, 175.0, 75.0, ActivityLevel.MODERATE, GoalMode.LOSE, lossPace = LossPace.GENTLE
+        )
+        val standard = MetabolicCalculator.calculateTargets(
+            Gender.MALE, 30, 175.0, 75.0, ActivityLevel.MODERATE, GoalMode.LOSE, lossPace = LossPace.STANDARD
+        )
+        val strict = MetabolicCalculator.calculateTargets(
+            Gender.MALE, 30, 175.0, 75.0, ActivityLevel.MODERATE, GoalMode.LOSE, lossPace = LossPace.STRICT
+        )
+        assertEquals(gentle.tdee - 250, gentle.calorieTarget)
+        assertEquals(standard.tdee - 400, standard.calorieTarget)
+        assertEquals(strict.tdee - 550, strict.calorieTarget)
+    }
+
+    @Test
+    fun `estimates goal days and computes Chinese adult BMI categories`() {
+        // Lose 5 kg at 500 kcal/day -> 5 * 7700 / 500 = 77 days
+        assertEquals(77, MetabolicCalculator.estimateGoalDays(65.0, 60.0, dailyDeltaKcal = -500))
+        // Already at target -> 0 days
+        assertEquals(0, MetabolicCalculator.estimateGoalDays(60.0, 60.0, dailyDeltaKcal = -400))
+        // Opposite direction -> null
+        assertNull(MetabolicCalculator.estimateGoalDays(65.0, 60.0, dailyDeltaKcal = 300))
+
+        val normal = MetabolicCalculator.calculateBmi(60.0, 170.0)
+        assertEquals(20.8, normal.value, 0.1)
+        assertEquals(BmiCategory.NORMAL, normal.category)
+
+        assertEquals(BmiCategory.UNDERWEIGHT, MetabolicCalculator.calculateBmi(48.0, 170.0).category)
+        assertEquals(BmiCategory.OVERWEIGHT, MetabolicCalculator.calculateBmi(75.0, 170.0).category)
+        assertEquals(BmiCategory.OBESE, MetabolicCalculator.calculateBmi(85.0, 170.0).category)
     }
 }

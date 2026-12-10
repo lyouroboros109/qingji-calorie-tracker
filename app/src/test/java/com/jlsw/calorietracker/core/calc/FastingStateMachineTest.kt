@@ -65,4 +65,12 @@ class FastingStateMachineTest {
         assertEquals(0L, state.remainingMs)
         assertEquals(1f, state.progressFraction, 0.001f)
     }
+
+    @Test
+    fun `maps elapsed fasting hours to four metabolic stages`() {
+        assertEquals(FastingMetabolicStage.DIGESTING, FastingStateMachine.metabolicStage(2 * hourMs))
+        assertEquals(FastingMetabolicStage.BLOOD_SUGAR_DROP, FastingStateMachine.metabolicStage(8 * hourMs))
+        assertEquals(FastingMetabolicStage.FAT_BURNING, FastingStateMachine.metabolicStage(14 * hourMs))
+        assertEquals(FastingMetabolicStage.DEEP_AUTOPHAGY, FastingStateMachine.metabolicStage(17 * hourMs))
+    }
 }
