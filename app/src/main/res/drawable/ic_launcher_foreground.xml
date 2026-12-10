@@ -4,15 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Clean white bowl silhouette -->
+    <!-- Subtle outer radial micro-ticks matching TickArcGauge -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M28,54 C28,68.36 39.64,80 54,80 C68.36,80 80,68.36 80,54 Z" />
-    <!-- Leaf accent above bowl -->
+        android:pathData="M29.4,68.2 L26.2,70.0 M25.7,54.0 L22.0,54.0 M29.4,39.8 L26.2,38.0 M39.8,29.4 L38.0,26.2 M54.0,25.7 L54.0,22.0 M68.2,29.4 L70.0,26.2 M78.6,39.8 L81.8,38.0 M82.3,54.0 L86.0,54.0 M78.6,68.2 L81.8,70.0"
+        android:strokeWidth="1.9"
+        android:strokeColor="#C8EBE5FF"
+        android:strokeLineCap="round" />
+    <!-- Crisp open-bottom 240-deg precision arc (radius 22 around center 54,54) -->
     <path
-        android:fillColor="#E9FFF3"
-        android:pathData="M54,48 C54,36 64,28 74,30 C72,41 64,48 54,48 Z" />
+        android:pathData="M34.95,65.0 A22,22 0 1,1 73.05,65.0"
+        android:strokeWidth="5.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Warm amber energy focus dot -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M52,48 C52,38 43,31 35,34 C37,43 44,48 52,48 Z" />
+        android:fillColor="#FFFFC670"
+        android:pathData="M54,50 A6.2,6.2 0 1,0 54,62.4 A6.2,6.2 0 1,0 54,50 Z" />
 </vector>
