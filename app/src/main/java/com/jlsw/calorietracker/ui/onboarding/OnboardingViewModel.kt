@@ -7,6 +7,7 @@ import com.jlsw.calorietracker.core.calc.ActivityLevel
 import com.jlsw.calorietracker.core.calc.DailyTargets
 import com.jlsw.calorietracker.core.calc.Gender
 import com.jlsw.calorietracker.core.calc.GoalMode
+import com.jlsw.calorietracker.core.calc.LossPace
 import com.jlsw.calorietracker.core.calc.MetabolicCalculator
 import com.jlsw.calorietracker.data.local.DateUtils
 import com.jlsw.calorietracker.data.local.HealthRepository
@@ -26,6 +27,7 @@ data class OnboardingUiState(
     val targetWeightText: String = "53.0",
     val activityLevel: ActivityLevel = ActivityLevel.LIGHT,
     val goalMode: GoalMode = GoalMode.LOSE,
+    val lossPace: LossPace = LossPace.STANDARD,
     val errorMessage: String? = null,
     val saving: Boolean = false
 ) {
@@ -40,8 +42,21 @@ data class OnboardingUiState(
                 heightCm = height,
                 weightKg = weight,
                 activity = activityLevel,
-                goal = goalMode
+                goal = goalMode,
+                lossPace = lossPace
             )
+        }
+
+    val estimatedGoalDays: Int?
+        get() {
+            val weight = weightText.toDoubleOrNull() ?: return null
+            val target = targetWeightText.toDoubleOrNull() ?: return null
+            val delta = when (goalMode) {
+                GoalMode.LOSE -> -lossPace.deficitKcal
+                GoalMode.GAIN -> GoalMode.GAIN.deltaKcal
+                GoalMode.MAINTAIN -> 0
+            }
+            return MetabolicCalculator.estimateGoalDays(weight, target, delta)
         }
 }
 
@@ -59,6 +74,7 @@ class OnboardingViewModel(
     fun setTargetWeight(v: String) = _uiState.update { it.copy(targetWeightText = v, errorMessage = null) }
     fun setActivity(v: ActivityLevel) = _uiState.update { it.copy(activityLevel = v, errorMessage = null) }
     fun setGoal(v: GoalMode) = _uiState.update { it.copy(goalMode = v, errorMessage = null) }
+    fun setLossPace(v: LossPace) = _uiState.update { it.copy(lossPace = v, errorMessage = null) }
 
     fun submit(onDone: () -> Unit) {
         val state = _uiState.value
@@ -86,7 +102,8 @@ class OnboardingViewModel(
             heightCm = height,
             weightKg = weight,
             activity = state.activityLevel,
-            goal = state.goalMode
+            goal = state.goalMode,
+            lossPace = state.lossPace
         )
 
         viewModelScope.launch {
@@ -101,6 +118,7 @@ class OnboardingViewModel(
                     targetWeightKg = cleanTargetWeight,
                     activityLevel = state.activityLevel,
                     goalMode = state.goalMode,
+                    lossPace = state.lossPace,
                     dailyCalorieTarget = targets.calorieTarget,
                     carbRatioPct = 50,
                     proteinRatioPct = 25,

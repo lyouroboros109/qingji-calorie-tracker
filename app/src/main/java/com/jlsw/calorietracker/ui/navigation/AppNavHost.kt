@@ -25,12 +25,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +44,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jlsw.calorietracker.AppContainer
+import com.jlsw.calorietracker.data.update.ApkInstaller
 import com.jlsw.calorietracker.ui.body.BodyScreen
 import com.jlsw.calorietracker.ui.body.BodyViewModel
 import com.jlsw.calorietracker.ui.camera.CameraCaptureScreen
@@ -58,6 +62,8 @@ import com.jlsw.calorietracker.ui.onboarding.OnboardingViewModel
 import com.jlsw.calorietracker.ui.settings.SettingsScreen
 import com.jlsw.calorietracker.ui.settings.SettingsViewModel
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
+import com.jlsw.calorietracker.ui.update.AppUpdateDialog
+import com.jlsw.calorietracker.ui.update.AppUpdateViewModel
 
 object AppRoutes {
     const val ONBOARDING = "onboarding"
@@ -84,6 +90,8 @@ fun AppNavHost(container: AppContainer) {
         return
     }
 
+    val context = LocalContext.current
+    val currentVersionName = remember { ApkInstaller.currentVersionName(context) }
     val navController = rememberNavController()
     val sharedCameraViewModel: CameraViewModel = viewModel(
         factory = CameraViewModel.factory(
@@ -92,6 +100,19 @@ fun AppNavHost(container: AppContainer) {
             imagePreprocessor = container.imagePreprocessor
         )
     )
+    val sharedUpdateViewModel: AppUpdateViewModel = viewModel(
+        factory = AppUpdateViewModel.factory(
+            repository = container.healthRepository,
+            updater = container.releaseUpdater,
+            currentVersion = currentVersionName
+        )
+    )
+
+    LaunchedEffect(loadedProfile.onboardingCompleted) {
+        if (loadedProfile.onboardingCompleted) {
+            sharedUpdateViewModel.checkSilentlyOnce()
+        }
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomBar = currentRoute in setOf(AppRoutes.HOME, AppRoutes.FASTING, AppRoutes.BODY)
@@ -150,7 +171,8 @@ fun AppNavHost(container: AppContainer) {
                     onOpenCamera = {
                         sharedCameraViewModel.resetSession()
                         navController.navigate(AppRoutes.CAMERA)
-                    }
+                    },
+                    onOpenFoodSearch = { navController.navigate(AppRoutes.FOOD_SEARCH) }
                 )
             }
             composable(AppRoutes.CAMERA) {
@@ -245,16 +267,20 @@ fun AppNavHost(container: AppContainer) {
                 val vm: SettingsViewModel = viewModel(
                     factory = SettingsViewModel.factory(
                         container.healthRepository,
-                        container.foodVisionClient
+                        container.foodVisionClient,
+                        container.reminderScheduler
                     )
                 )
                 SettingsScreen(
                     viewModel = vm,
+                    updateViewModel = sharedUpdateViewModel,
                     onBack = { navController.popBackStack() }
                 )
             }
         }
     }
+
+    AppUpdateDialog(viewModel = sharedUpdateViewModel)
 }
 
 @Composable

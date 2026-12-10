@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jlsw.calorietracker.core.calc.BmiCategory
 import com.jlsw.calorietracker.ui.components.WarmCard
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
 import java.util.Locale
@@ -100,19 +102,59 @@ fun BodyScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("当前体重", fontSize = 13.sp, color = CalorieTrackerColors.TextSecondary)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "%.1f kg", state.currentWeightKg),
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CalorieTrackerColors.TextPrimary
+                            )
+                            val (bmiFg, bmiBg) = when (state.bmiResult.category) {
+                                BmiCategory.UNDERWEIGHT -> CalorieTrackerColors.WaterBlue to CalorieTrackerColors.WaterBlueSoft
+                                BmiCategory.NORMAL -> CalorieTrackerColors.PrimaryGreen to CalorieTrackerColors.PrimaryGreenSoft
+                                BmiCategory.OVERWEIGHT -> CalorieTrackerColors.AccentOrange to CalorieTrackerColors.AccentOrangeSoft
+                                BmiCategory.OBESE -> CalorieTrackerColors.OverBudgetRed to CalorieTrackerColors.OverBudgetRedSoft
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = bmiBg
+                            ) {
+                                Text(
+                                    text = String.format(
+                                        Locale.US,
+                                        "BMI %.1f · %s",
+                                        state.bmiResult.value,
+                                        state.bmiResult.category.label
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = bmiFg
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        val fatSuffix = state.latestBodyFatPct?.let {
+                            String.format(Locale.US, " · 体脂 %.1f%%", it)
+                        }.orEmpty()
                         Text(
-                            text = String.format(Locale.US, "%.1f kg", state.currentWeightKg),
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CalorieTrackerColors.TextPrimary
-                        )
-                        Text(
-                            text = "目标 ${String.format(Locale.US, "%.1f", state.targetWeightKg)} kg · $diffText",
+                            text = "目标 ${String.format(Locale.US, "%.1f", state.targetWeightKg)} kg · $diffText$fatSuffix",
                             fontSize = 12.sp,
                             color = CalorieTrackerColors.PrimaryGreen
                         )
+                        state.estimatedGoalDateText?.let { est ->
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = est,
+                                fontSize = 11.sp,
+                                color = CalorieTrackerColors.TextSecondary
+                            )
+                        }
                     }
                     Button(
                         onClick = { showWeightDialog = true },
@@ -209,8 +251,11 @@ fun BodyScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
+                            val fatLabel = entry.bodyFatPct?.let {
+                                String.format(Locale.US, " · 体脂 %.1f%%", it)
+                            }.orEmpty()
                             Text(
-                                text = String.format(Locale.US, "%.1f kg", entry.weightKg ?: 0.0),
+                                text = String.format(Locale.US, "%.1f kg%s", entry.weightKg ?: 0.0, fatLabel),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -233,24 +278,39 @@ fun BodyScreen(
 
     if (showWeightDialog) {
         var input by remember { mutableStateOf(String.format(Locale.US, "%.1f", state.currentWeightKg)) }
+        var bodyFatInput by remember {
+            mutableStateOf(state.latestBodyFatPct?.let { String.format(Locale.US, "%.1f", it) }.orEmpty())
+        }
         AlertDialog(
             onDismissRequest = { showWeightDialog = false },
             containerColor = CalorieTrackerColors.Card,
             title = { Text("记录今日体重", fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    label = { Text("体重 (kg)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = { Text("体重 (kg)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = bodyFatInput,
+                        onValueChange = { bodyFatInput = it },
+                        label = { Text("体脂率 %（选填，例如 22.5）") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        input.toDoubleOrNull()?.let { viewModel.recordWeight(it) }
+                        input.toDoubleOrNull()?.let { w ->
+                            viewModel.recordWeight(w, bodyFatInput.toDoubleOrNull())
+                        }
                         showWeightDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CalorieTrackerColors.PrimaryGreen)

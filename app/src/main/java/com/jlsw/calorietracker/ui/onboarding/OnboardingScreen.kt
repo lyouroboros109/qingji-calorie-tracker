@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jlsw.calorietracker.core.calc.ActivityLevel
 import com.jlsw.calorietracker.core.calc.Gender
 import com.jlsw.calorietracker.core.calc.GoalMode
+import com.jlsw.calorietracker.core.calc.LossPace
 import com.jlsw.calorietracker.ui.components.SelectablePill
 import com.jlsw.calorietracker.ui.components.WarmCard
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
@@ -149,6 +150,24 @@ fun OnboardingScreen(
                     )
                 }
             }
+
+            if (state.goalMode == GoalMode.LOSE) {
+                Spacer(Modifier.height(12.dp))
+                Text("减脂节奏", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LossPace.entries.forEach { pace ->
+                        SelectablePill(
+                            text = "${pace.label} (${pace.weeklyKgHint})",
+                            selected = state.lossPace == pace,
+                            onClick = { viewModel.setLossPace(pace) }
+                        )
+                    }
+                }
+            }
         }
 
         WarmCard(
@@ -199,6 +218,15 @@ fun OnboardingScreen(
                 fontSize = 12.sp,
                 color = CalorieTrackerColors.TextSecondary
             )
+            state.estimatedGoalDays?.takeIf { it > 0 }?.let { days ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "按当前目标预计约 $days 天达成目标体重",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CalorieTrackerColors.PrimaryGreen
+                )
+            }
         }
 
         state.errorMessage?.let { err ->

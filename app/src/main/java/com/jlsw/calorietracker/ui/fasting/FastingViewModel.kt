@@ -81,6 +81,21 @@ class FastingViewModel(
         }
     }
 
+    fun updateActiveStartTime(newStartEpochMs: Long) {
+        val active = uiState.value.activeSession ?: return
+        val now = System.currentTimeMillis()
+        val cappedStart = newStartEpochMs.coerceAtMost(now)
+        viewModelScope.launch {
+            repository.updateFastingStartTime(active, cappedStart)
+            val remainingMs = (cappedStart + active.targetHours * 3_600_000L) - now
+            if (remainingMs > 0L) {
+                scheduler.scheduleCompletion(delayMs = remainingMs, planName = active.planName)
+            } else {
+                scheduler.cancel()
+            }
+        }
+    }
+
     fun finishFasting() {
         val active = uiState.value.activeSession ?: return
         viewModelScope.launch {

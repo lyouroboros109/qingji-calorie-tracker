@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -29,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -44,13 +47,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jlsw.calorietracker.core.calc.FastingMetabolicStage
 import com.jlsw.calorietracker.core.calc.FastingPhase
 import com.jlsw.calorietracker.core.calc.FastingStateMachine
 import com.jlsw.calorietracker.data.local.entity.FastingStatus
@@ -60,6 +66,11 @@ import com.jlsw.calorietracker.ui.components.WarmCard
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -74,6 +85,7 @@ fun FastingScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showCustomDialog by remember { mutableStateOf(false) }
+    var showEditStartDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.activeSession?.id) {
         while (true) {
@@ -220,9 +232,13 @@ fun FastingScreen(
                 Spacer(Modifier.height(16.dp))
 
                 state.activeSession?.let { active ->
+                    val metabolicStage = FastingStateMachine.metabolicStage(progress.elapsedMs)
+                    val stageIdx = FastingMetabolicStage.entries.indexOf(metabolicStage)
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("开始时间", fontSize = 11.sp, color = CalorieTrackerColors.TextHint)
@@ -231,6 +247,18 @@ fun FastingScreen(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
+                            TextButton(onClick = { showEditStartDialog = true }) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = null,
+                                    tint = CalorieTrackerColors.FastingPurple
+                                )
+                                Text(
+                                    " 补改开始时间",
+                                    fontSize = 12.sp,
+                                    color = CalorieTrackerColors.FastingPurple
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("预计结束", fontSize = 11.sp, color = CalorieTrackerColors.TextHint)
@@ -239,6 +267,71 @@ fun FastingScreen(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = CalorieTrackerColors.FastingPurple
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // 4-stage metabolic science card
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CalorieTrackerColors.FastingPurpleSoft,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "当前身体阶段：${metabolicStage.title}",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CalorieTrackerColors.FastingPurple
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = CalorieTrackerColors.Card
+                                ) {
+                                    Text(
+                                        text = metabolicStage.hourRange,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CalorieTrackerColors.FastingPurple
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FastingMetabolicStage.entries.forEachIndexed { idx, _ ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(
+                                                if (idx <= stageIdx) {
+                                                    CalorieTrackerColors.FastingPurple
+                                                } else {
+                                                    CalorieTrackerColors.Card.copy(alpha = 0.7f)
+                                                }
+                                            )
+                                    )
+                                }
+                            }
+                            Text(
+                                text = metabolicStage.description,
+                                fontSize = 12.sp,
+                                color = CalorieTrackerColors.TextSecondary,
+                                lineHeight = 18.sp
                             )
                         }
                     }
@@ -381,6 +474,135 @@ fun FastingScreen(
             dismissButton = { TextButton(onClick = { showCustomDialog = false }) { Text("取消") } }
         )
     }
+
+    if (showEditStartDialog && state.activeSession != null) {
+        EditFastingStartTimeDialog(
+            currentStartEpochMs = state.activeSession!!.startEpochMs,
+            onDismiss = { showEditStartDialog = false },
+            onConfirm = { newStartMs ->
+                viewModel.updateActiveStartTime(newStartMs)
+                showEditStartDialog = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditFastingStartTimeDialog(
+    currentStartEpochMs: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit
+) {
+    val zone = remember { ZoneId.systemDefault() }
+    val initialDateTime = remember(currentStartEpochMs) {
+        Instant.ofEpochMilli(currentStartEpochMs).atZone(zone).toLocalDateTime()
+    }
+    val today = remember { LocalDate.now(zone) }
+    var isYesterday by remember { mutableStateOf(initialDateTime.toLocalDate().isBefore(today)) }
+    var hourText by remember { mutableStateOf(String.format(Locale.US, "%02d", initialDateTime.hour)) }
+    var minuteText by remember { mutableStateOf(String.format(Locale.US, "%02d", initialDateTime.minute)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CalorieTrackerColors.Card,
+        title = {
+            Column {
+                Text("修改断食开始时间", fontWeight = FontWeight.Bold)
+                Text(
+                    "忘了点开始？往前补记后，已坚持时长与提醒时间会自动重算",
+                    fontSize = 12.sp,
+                    color = CalorieTrackerColors.TextSecondary
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("快捷往前补记（以当前时刻为准）：", fontSize = 12.sp, color = CalorieTrackerColors.TextSecondary)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        30 to "30 分钟前",
+                        60 to "1 小时前",
+                        120 to "2 小时前",
+                        240 to "4 小时前"
+                    ).forEach { (minsAgo, label) ->
+                        SelectablePill(
+                            text = label,
+                            selected = false,
+                            accentColor = CalorieTrackerColors.FastingPurple,
+                            accentSoft = CalorieTrackerColors.FastingPurpleSoft,
+                            onClick = {
+                                val targetDt = LocalDateTime.now(zone).minusMinutes(minsAgo.toLong())
+                                isYesterday = targetDt.toLocalDate().isBefore(today)
+                                hourText = String.format(Locale.US, "%02d", targetDt.hour)
+                                minuteText = String.format(Locale.US, "%02d", targetDt.minute)
+                            }
+                        )
+                    }
+                }
+
+                Text("或手动指定具体时间：", fontSize = 12.sp, color = CalorieTrackerColors.TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectablePill(
+                        text = "昨天",
+                        selected = isYesterday,
+                        accentColor = CalorieTrackerColors.FastingPurple,
+                        accentSoft = CalorieTrackerColors.FastingPurpleSoft,
+                        onClick = { isYesterday = true }
+                    )
+                    SelectablePill(
+                        text = "今天",
+                        selected = !isYesterday,
+                        accentColor = CalorieTrackerColors.FastingPurple,
+                        accentSoft = CalorieTrackerColors.FastingPurpleSoft,
+                        onClick = { isYesterday = false }
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = hourText,
+                        onValueChange = { hourText = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("小时 (0~23)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = minuteText,
+                        onValueChange = { minuteText = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("分钟 (0~59)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val h = hourText.toIntOrNull()?.coerceIn(0, 23) ?: return@Button
+                    val m = minuteText.toIntOrNull()?.coerceIn(0, 59) ?: return@Button
+                    val targetDate = if (isYesterday) today.minusDays(1) else today
+                    val chosenMs = LocalDateTime.of(targetDate, LocalTime.of(h, m))
+                        .atZone(zone)
+                        .toInstant()
+                        .toEpochMilli()
+                        .coerceAtMost(System.currentTimeMillis())
+                    onConfirm(chosenMs)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = CalorieTrackerColors.FastingPurple)
+            ) {
+                Text("确认修改", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
 }
 
 private fun formatDurationHms(ms: Long): String {

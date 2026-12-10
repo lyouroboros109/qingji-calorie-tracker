@@ -22,11 +22,15 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +66,8 @@ import java.util.Locale
 fun HomeScreen(
     viewModel: HomeViewModel,
     onOpenSettings: () -> Unit,
-    onOpenCamera: () -> Unit
+    onOpenCamera: () -> Unit,
+    onOpenFoodSearch: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showWaterSheet by remember { mutableStateOf(false) }
@@ -216,44 +221,13 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Fun food equivalent conversion pill (tappable to switch)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { viewModel.cycleEquivalentFood() },
-                    shape = RoundedCornerShape(14.dp),
-                    color = CalorieTrackerColors.Background
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = state.summary.equivalentText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = CalorieTrackerColors.TextPrimary
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "切换参照",
-                                fontSize = 11.sp,
-                                color = CalorieTrackerColors.TextHint
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Icon(
-                                Icons.Rounded.SwapHoriz,
-                                contentDescription = "切换等效食物",
-                                tint = CalorieTrackerColors.TextHint,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
+                // Visual stacked food equivalent conversion pill (tappable to switch)
+                EquivalentFoodStackBar(
+                    eatenKcal = state.summary.eatenKcal,
+                    equivalentFood = state.equivalentFood,
+                    equivalentText = state.summary.equivalentText,
+                    onCycleFood = { viewModel.cycleEquivalentFood() }
+                )
             }
         }
 
@@ -330,14 +304,27 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         color = CalorieTrackerColors.AccentOrange
                     )
+                    val todaySteps = state.stepRecord?.steps ?: 0
+                    val stepTarget = state.profile.dailyStepTarget.coerceAtLeast(1000)
+                    val stepFraction = (todaySteps.toFloat() / stepTarget.toFloat()).coerceIn(0f, 1f)
                     Text(
-                        text = "${state.stepRecord?.steps ?: 0} 步 · ${state.exerciseRecords.size} 项运动",
+                        text = "$todaySteps / $stepTarget 步 · ${state.exerciseRecords.size} 项",
                         fontSize = 11.sp,
                         color = CalorieTrackerColors.TextHint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { stepFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = CalorieTrackerColors.AccentOrange,
+                        trackColor = CalorieTrackerColors.AccentOrangeSoft
+                    )
+                    Spacer(Modifier.height(8.dp))
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -364,25 +351,52 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("饮食记录", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "点击任意菜品可微调克重",
-                    fontSize = 12.sp,
-                    color = CalorieTrackerColors.TextHint
-                )
+                Column {
+                    Text("饮食记录", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (state.meals.isNotEmpty()) {
+                        Text(
+                            "点击任意菜品可微调克重",
+                            fontSize = 11.sp,
+                            color = CalorieTrackerColors.TextHint
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenFoodSearch),
+                    shape = RoundedCornerShape(14.dp),
+                    color = CalorieTrackerColors.PrimaryGreenSoft
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = CalorieTrackerColors.PrimaryGreen,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "查食物 / 记一笔",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CalorieTrackerColors.PrimaryGreen
+                        )
+                    }
+                }
             }
         }
 
         if (state.meals.isEmpty()) {
             item {
-                WarmCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenCamera
-                ) {
+                WarmCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 18.dp),
+                            .padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
@@ -399,10 +413,31 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "点底部「拍照记餐」拍一拍餐盘或营养表吧",
+                            "可以拍照识餐、一句话文字记，或离线搜 1700+ 种中餐",
                             fontSize = 12.sp,
                             color = CalorieTrackerColors.TextSecondary
                         )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onOpenFoodSearch,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("查食物 / 文字记", fontSize = 13.sp)
+                            }
+                            Button(
+                                onClick = onOpenCamera,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = CalorieTrackerColors.PrimaryGreen),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("拍照记餐", color = Color.White, fontSize = 13.sp)
+                            }
+                        }
                     }
                 }
             }
@@ -439,6 +474,8 @@ fun HomeScreen(
         ExerciseSheet(
             stepRecord = state.stepRecord,
             exercises = state.exerciseRecords,
+            currentWeightKg = state.profile.currentWeightKg,
+            dailyStepTarget = state.profile.dailyStepTarget,
             isToday = state.isToday,
             sensorAvailable = viewModel.isStepSensorAvailable(),
             hasStepPermission = viewModel.hasStepPermission(),

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.jlsw.calorietracker.core.calc.ActivityLevel
 import com.jlsw.calorietracker.core.calc.GoalMode
+import com.jlsw.calorietracker.core.calc.LossPace
 import com.jlsw.calorietracker.core.calc.MetabolicCalculator
 import com.jlsw.calorietracker.data.ai.AiProviderPreset
 import com.jlsw.calorietracker.data.ai.AiProviderPresets
@@ -12,8 +13,10 @@ import com.jlsw.calorietracker.data.ai.FoodVisionClient
 import com.jlsw.calorietracker.data.ai.VisionException
 import com.jlsw.calorietracker.data.local.AiConfigPrefs
 import com.jlsw.calorietracker.data.local.HealthRepository
+import com.jlsw.calorietracker.data.local.UpdateConfigPrefs
 import com.jlsw.calorietracker.data.local.UserProfilePrefs
 import com.jlsw.calorietracker.data.local.entity.AiProtocol
+import com.jlsw.calorietracker.data.sensor.ReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,13 +41,26 @@ data class SettingsUiState(
     val proteinPctText: String = "25",
     val fatPctText: String = "25",
     val includeExerciseInBudget: Boolean = true,
+    val customBowlGramsText: String = "180",
+    val dailyStepTargetText: String = "8000",
+
+    val mealReminderEnabled: Boolean = false,
+    val breakfastTime: String = "08:30",
+    val lunchTime: String = "12:30",
+    val dinnerTime: String = "18:30",
+    val waterReminderEnabled: Boolean = false,
+
+    val githubRepo: String = "lyouroboros109/qingji-calorie-tracker",
+    val githubToken: String = "",
+    val autoCheckOnLaunch: Boolean = true,
 
     val feedbackMessage: String? = null
 )
 
 class SettingsViewModel(
     private val repository: HealthRepository,
-    private val visionClient: FoodVisionClient
+    private val visionClient: FoodVisionClient,
+    private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -54,6 +70,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val ai = repository.getAiConfigOnce()
             val profile = repository.getProfileOnce()
+            val updateCfg = repository.getUpdateConfigOnce()
             _uiState.update {
                 it.copy(
                     presetId = ai.presetId,
@@ -68,7 +85,17 @@ class SettingsViewModel(
                     carbPctText = profile.carbRatioPct.toString(),
                     proteinPctText = profile.proteinRatioPct.toString(),
                     fatPctText = profile.fatRatioPct.toString(),
-                    includeExerciseInBudget = profile.includeExerciseInBudget
+                    includeExerciseInBudget = profile.includeExerciseInBudget,
+                    customBowlGramsText = profile.customBowlGrams.toString(),
+                    dailyStepTargetText = profile.dailyStepTarget.toString(),
+                    mealReminderEnabled = profile.mealReminderEnabled,
+                    breakfastTime = profile.breakfastTime,
+                    lunchTime = profile.lunchTime,
+                    dinnerTime = profile.dinnerTime,
+                    waterReminderEnabled = profile.waterReminderEnabled,
+                    githubRepo = updateCfg.githubRepo,
+                    githubToken = updateCfg.githubToken,
+                    autoCheckOnLaunch = updateCfg.autoCheckOnLaunch
                 )
             }
         }
@@ -142,16 +169,27 @@ class SettingsViewModel(
     fun updateProteinPct(v: String) = _uiState.update { it.copy(proteinPctText = v) }
     fun updateFatPct(v: String) = _uiState.update { it.copy(fatPctText = v) }
     fun updateIncludeExercise(enabled: Boolean) = _uiState.update { it.copy(includeExerciseInBudget = enabled) }
+    fun updateCustomBowlGrams(v: String) = _uiState.update { it.copy(customBowlGramsText = v) }
+    fun updateDailyStepTarget(v: String) = _uiState.update { it.copy(dailyStepTargetText = v) }
 
-    fun updateActivityAndGoal(activity: ActivityLevel, goal: GoalMode) {
-        val p = _uiState.value.profile.copy(activityLevel = activity, goalMode = goal)
+    fun updateActivityAndGoal(
+        activity: ActivityLevel,
+        goal: GoalMode,
+        lossPace: LossPace = _uiState.value.profile.lossPace
+    ) {
+        val p = _uiState.value.profile.copy(
+            activityLevel = activity,
+            goalMode = goal,
+            lossPace = lossPace
+        )
         val targets = MetabolicCalculator.calculateTargets(
             gender = p.gender,
             age = p.age,
             heightCm = p.heightCm,
             weightKg = p.currentWeightKg,
             activity = activity,
-            goal = goal
+            goal = goal,
+            lossPace = lossPace
         )
         _uiState.update {
             it.copy(
@@ -171,19 +209,94 @@ class SettingsViewModel(
         val cPct = s.carbPctText.toIntOrNull()?.coerceIn(5, 85) ?: 50
         val pPct = s.proteinPctText.toIntOrNull()?.coerceIn(5, 85) ?: 25
         val fPct = s.fatPctText.toIntOrNull()?.coerceIn(5, 85) ?: 25
+        val bowlGrams = s.customBowlGramsText.toIntOrNull()?.coerceIn(80, 450) ?: s.profile.customBowlGrams
+        val stepTarget = s.dailyStepTargetText.toIntOrNull()?.coerceIn(1000, 50000) ?: s.profile.dailyStepTarget
 
         viewModelScope.launch {
-            val updated = s.profile.copy(
+            val latest = repository.getProfileOnce()
+            val updated = latest.copy(
+                activityLevel = s.profile.activityLevel,
+                goalMode = s.profile.goalMode,
+                lossPace = s.profile.lossPace,
                 dailyCalorieTarget = kcal,
                 dailyWaterTargetMl = water,
                 targetWeightKg = targetW,
                 carbRatioPct = cPct,
                 proteinRatioPct = pPct,
                 fatRatioPct = fPct,
-                includeExerciseInBudget = s.includeExerciseInBudget
+                includeExerciseInBudget = s.includeExerciseInBudget,
+                customBowlGrams = bowlGrams,
+                dailyStepTarget = stepTarget
             )
             repository.saveProfile(updated)
-            _uiState.update { it.copy(profile = updated, feedbackMessage = "每日目标设置已保存") }
+            _uiState.update {
+                it.copy(
+                    profile = updated,
+                    customBowlGramsText = bowlGrams.toString(),
+                    dailyStepTargetText = stepTarget.toString(),
+                    feedbackMessage = "每日目标与偏好已保存"
+                )
+            }
+        }
+    }
+
+    // Reminders
+    fun setMealReminderEnabled(enabled: Boolean) = _uiState.update { it.copy(mealReminderEnabled = enabled) }
+    fun updateBreakfastTime(v: String) = _uiState.update { it.copy(breakfastTime = v) }
+    fun updateLunchTime(v: String) = _uiState.update { it.copy(lunchTime = v) }
+    fun updateDinnerTime(v: String) = _uiState.update { it.copy(dinnerTime = v) }
+    fun setWaterReminderEnabled(enabled: Boolean) = _uiState.update { it.copy(waterReminderEnabled = enabled) }
+
+    fun saveReminders() {
+        val s = _uiState.value
+        val bTime = normalizeHhmm(s.breakfastTime, "08:30")
+        val lTime = normalizeHhmm(s.lunchTime, "12:30")
+        val dTime = normalizeHhmm(s.dinnerTime, "18:30")
+        viewModelScope.launch {
+            val latest = repository.getProfileOnce()
+            val updated = latest.copy(
+                mealReminderEnabled = s.mealReminderEnabled,
+                breakfastTime = bTime,
+                lunchTime = lTime,
+                dinnerTime = dTime,
+                waterReminderEnabled = s.waterReminderEnabled
+            )
+            repository.saveProfile(updated)
+            reminderScheduler.syncMealReminders(s.mealReminderEnabled, bTime, lTime, dTime)
+            reminderScheduler.syncWaterReminder(s.waterReminderEnabled)
+            _uiState.update {
+                it.copy(
+                    profile = updated,
+                    breakfastTime = bTime,
+                    lunchTime = lTime,
+                    dinnerTime = dTime,
+                    feedbackMessage = "定时提醒设置已保存生效"
+                )
+            }
+        }
+    }
+
+    // Private GitHub Update Config
+    fun updateGithubRepo(v: String) = _uiState.update { it.copy(githubRepo = v) }
+    fun updateGithubToken(v: String) = _uiState.update { it.copy(githubToken = v) }
+    fun updateAutoCheckOnLaunch(enabled: Boolean) = _uiState.update { it.copy(autoCheckOnLaunch = enabled) }
+
+    fun buildCurrentUpdateConfig(): UpdateConfigPrefs {
+        val s = _uiState.value
+        return UpdateConfigPrefs(
+            githubRepo = s.githubRepo.trim(),
+            githubToken = s.githubToken.trim(),
+            autoCheckOnLaunch = s.autoCheckOnLaunch
+        )
+    }
+
+    fun saveUpdateConfig(showToast: Boolean = true) {
+        val cfg = buildCurrentUpdateConfig()
+        viewModelScope.launch {
+            repository.saveUpdateConfig(cfg)
+            if (showToast) {
+                _uiState.update { it.copy(feedbackMessage = "私人仓库更新配置已保存") }
+            }
         }
     }
 
@@ -202,6 +315,8 @@ class SettingsViewModel(
                             waterTargetText = refreshed.dailyWaterTargetMl.toString(),
                             targetWeightText = refreshed.targetWeightKg.toString(),
                             includeExerciseInBudget = refreshed.includeExerciseInBudget,
+                            customBowlGramsText = refreshed.customBowlGrams.toString(),
+                            dailyStepTargetText = refreshed.dailyStepTarget.toString(),
                             feedbackMessage = "备份已恢复成功"
                         )
                     }
@@ -219,14 +334,23 @@ class SettingsViewModel(
 
     fun selectedPreset(): AiProviderPreset = AiProviderPresets.findById(_uiState.value.presetId)
 
+    private fun normalizeHhmm(input: String, fallback: String): String {
+        val parts = input.trim().replace("：", ":").split(":")
+        if (parts.size != 2) return fallback
+        val h = parts[0].toIntOrNull()?.takeIf { it in 0..23 } ?: return fallback
+        val m = parts[1].toIntOrNull()?.takeIf { it in 0..59 } ?: return fallback
+        return String.format("%02d:%02d", h, m)
+    }
+
     companion object {
         fun factory(
             repository: HealthRepository,
-            visionClient: FoodVisionClient
+            visionClient: FoodVisionClient,
+            reminderScheduler: ReminderScheduler
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SettingsViewModel(repository, visionClient) as T
+                SettingsViewModel(repository, visionClient, reminderScheduler) as T
         }
     }
 }
