@@ -41,6 +41,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jlsw.calorietracker.AppContainer
+import com.jlsw.calorietracker.ui.home.HomeScreen
+import com.jlsw.calorietracker.ui.home.HomeViewModel
 import com.jlsw.calorietracker.ui.onboarding.OnboardingScreen
 import com.jlsw.calorietracker.ui.onboarding.OnboardingViewModel
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
@@ -114,7 +116,17 @@ fun AppNavHost(container: AppContainer) {
                 )
             }
             composable(AppRoutes.HOME) {
-                PlaceholderScreen("今日热量首页")
+                val vm: HomeViewModel = viewModel(
+                    factory = HomeViewModel.factory(
+                        container.healthRepository,
+                        container.stepCounterManager
+                    )
+                )
+                HomeScreen(
+                    viewModel = vm,
+                    onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) },
+                    onOpenCamera = { navController.navigate(AppRoutes.CAMERA) }
+                )
             }
             composable(AppRoutes.CAMERA) {
                 PlaceholderScreen("拍照识别食物")
