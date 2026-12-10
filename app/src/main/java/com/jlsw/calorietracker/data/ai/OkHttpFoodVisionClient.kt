@@ -41,6 +41,17 @@ class OkHttpFoodVisionClient(
         return executeVisionRequest(config, imageBase64, userPrompt)
     }
 
+    override suspend fun analyzeFoodText(
+        config: AiConfigPrefs,
+        mealDescription: String
+    ): Result<FoodVisionResult> {
+        if (mealDescription.isBlank()) {
+            return Result.failure(VisionException.NoFoodDetected())
+        }
+        val userPrompt = FoodVisionPrompts.buildAnalyzeTextMealPrompt(mealDescription)
+        return executeVisionRequest(config, imageBase64 = null, userPrompt = userPrompt)
+    }
+
     override suspend fun reviseFood(
         config: AiConfigPrefs,
         imageBase64: String,
@@ -104,7 +115,7 @@ class OkHttpFoodVisionClient(
 
     private suspend fun executeVisionRequest(
         config: AiConfigPrefs,
-        imageBase64: String,
+        imageBase64: String?,
         userPrompt: String
     ): Result<FoodVisionResult> = withContext(Dispatchers.IO) {
         if (config.apiKey.isBlank()) {
@@ -132,7 +143,7 @@ class OkHttpFoodVisionClient(
         baseUrl: String,
         model: String,
         apiKey: String,
-        imageBase64: String,
+        imageBase64: String?,
         userPrompt: String
     ): Request {
         val bodyObj = buildJsonObject {
@@ -145,18 +156,22 @@ class OkHttpFoodVisionClient(
                 })
                 add(buildJsonObject {
                     put("role", "user")
-                    put("content", buildJsonArray {
-                        add(buildJsonObject {
-                            put("type", "text")
-                            put("text", userPrompt)
-                        })
-                        add(buildJsonObject {
-                            put("type", "image_url")
-                            put("image_url", buildJsonObject {
-                                put("url", "data:image/jpeg;base64,$imageBase64")
+                    if (imageBase64 == null) {
+                        put("content", userPrompt)
+                    } else {
+                        put("content", buildJsonArray {
+                            add(buildJsonObject {
+                                put("type", "text")
+                                put("text", userPrompt)
+                            })
+                            add(buildJsonObject {
+                                put("type", "image_url")
+                                put("image_url", buildJsonObject {
+                                    put("url", "data:image/jpeg;base64,$imageBase64")
+                                })
                             })
                         })
-                    })
+                    }
                 })
             })
         }
@@ -173,7 +188,7 @@ class OkHttpFoodVisionClient(
         baseUrl: String,
         model: String,
         apiKey: String,
-        imageBase64: String,
+        imageBase64: String?,
         userPrompt: String
     ): Request {
         val bodyObj = buildJsonObject {
@@ -186,12 +201,14 @@ class OkHttpFoodVisionClient(
                 add(buildJsonObject {
                     put("parts", buildJsonArray {
                         add(buildJsonObject { put("text", userPrompt) })
-                        add(buildJsonObject {
-                            put("inline_data", buildJsonObject {
-                                put("mime_type", "image/jpeg")
-                                put("data", imageBase64)
+                        if (imageBase64 != null) {
+                            add(buildJsonObject {
+                                put("inline_data", buildJsonObject {
+                                    put("mime_type", "image/jpeg")
+                                    put("data", imageBase64)
+                                })
                             })
-                        })
+                        }
                     })
                 })
             })

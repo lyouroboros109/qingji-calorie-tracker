@@ -24,6 +24,11 @@ private class FakeFoodVisionClient(
         userHint: String?
     ): Result<FoodVisionResult> = analyzeResponse
 
+    override suspend fun analyzeFoodText(
+        config: AiConfigPrefs,
+        mealDescription: String
+    ): Result<FoodVisionResult> = analyzeResponse
+
     override suspend fun reviseFood(
         config: AiConfigPrefs,
         imageBase64: String,

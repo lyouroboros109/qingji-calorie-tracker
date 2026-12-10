@@ -9,6 +9,11 @@ interface FoodVisionClient {
         userHint: String?
     ): Result<FoodVisionResult>
 
+    suspend fun analyzeFoodText(
+        config: AiConfigPrefs,
+        mealDescription: String
+    ): Result<FoodVisionResult>
+
     suspend fun reviseFood(
         config: AiConfigPrefs,
         imageBase64: String,

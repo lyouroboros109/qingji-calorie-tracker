@@ -75,4 +75,9 @@ object FoodVisionPrompts {
             "用户补充修正说明：${correctionText.trim()}\n" +
             "请结合原图与用户修正说明重新估算，按完全相同的 JSON 格式输出更新后的完整结果。"
     }
+
+    fun buildAnalyzeTextMealPrompt(mealDescription: String): String {
+        return "用户没有拍照，而是用文字描述了这顿饭：「${mealDescription.trim()}」。" +
+            "请结合中国常见餐饮份量与《中国食物成分表》常识，将其拆解为具体食物条目，估算每项克重、热量(kcal)与碳水/蛋白质/脂肪，按规定 JSON 格式输出。"
+    }
 }

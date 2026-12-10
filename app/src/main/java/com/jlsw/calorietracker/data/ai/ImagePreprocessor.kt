@@ -16,6 +16,13 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+data class NormalizedCropRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+)
+
 data class PreparedMealImage(
     val apiBase64Jpeg: String,
     val thumbnailPath: String
@@ -27,7 +34,10 @@ class ImagePreprocessor(private val context: Context) {
         File(context.filesDir, "meal_thumbs").apply { mkdirs() }
     }
 
-    suspend fun prepare(uri: Uri): Result<PreparedMealImage> = withContext(Dispatchers.IO) {
+    suspend fun prepare(
+        uri: Uri,
+        cropRect: NormalizedCropRect? = null
+    ): Result<PreparedMealImage> = withContext(Dispatchers.IO) {
         runCatching {
             val rotation = readExifRotation(uri)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -35,14 +45,16 @@ class ImagePreprocessor(private val context: Context) {
                 BitmapFactory.decodeStream(it, null, bounds)
             } ?: throw IllegalStateException("无法读取照片文件")
 
-            val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, 1024)
+            val targetDecodeEdge = if (cropRect != null) 1600 else 1024
+            val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, targetDecodeEdge)
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = context.contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, decodeOpts)
             } ?: throw IllegalStateException("照片解码失败")
 
             val oriented = rotateIfNeeded(decoded, rotation)
-            val apiBitmap = scaleDownLongestEdge(oriented, 1024)
+            val cropped = applyCropIfNeeded(oriented, cropRect)
+            val apiBitmap = scaleDownLongestEdge(cropped, 1024)
             val apiBase64 = encodeJpegBase64(apiBitmap, 82)
 
             val thumbBitmap = scaleDownLongestEdge(apiBitmap, 320)
@@ -52,7 +64,8 @@ class ImagePreprocessor(private val context: Context) {
             }
 
             if (thumbBitmap !== apiBitmap) thumbBitmap.recycle()
-            if (apiBitmap !== oriented) apiBitmap.recycle()
+            if (apiBitmap !== cropped) apiBitmap.recycle()
+            if (cropped !== oriented) cropped.recycle()
             if (oriented !== decoded) oriented.recycle()
             decoded.recycle()
 
@@ -66,6 +79,19 @@ class ImagePreprocessor(private val context: Context) {
     fun deleteThumbnail(path: String?) {
         if (path.isNullOrBlank()) return
         runCatching { File(path).delete() }
+    }
+
+    private fun applyCropIfNeeded(bitmap: Bitmap, rect: NormalizedCropRect?): Bitmap {
+        if (rect == null) return bitmap
+        val l = rect.left.coerceIn(0f, 0.95f)
+        val t = rect.top.coerceIn(0f, 0.95f)
+        val r = rect.right.coerceIn(l + 0.05f, 1f)
+        val b = rect.bottom.coerceIn(t + 0.05f, 1f)
+        val x = (l * bitmap.width).roundToInt().coerceIn(0, bitmap.width - 1)
+        val y = (t * bitmap.height).roundToInt().coerceIn(0, bitmap.height - 1)
+        val w = ((r - l) * bitmap.width).roundToInt().coerceIn(1, bitmap.width - x)
+        val h = ((b - t) * bitmap.height).roundToInt().coerceIn(1, bitmap.height - y)
+        return Bitmap.createBitmap(bitmap, x, y, w, h)
     }
 
     private fun readExifRotation(uri: Uri): Float {

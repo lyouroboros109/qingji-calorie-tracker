@@ -125,4 +125,25 @@ class OkHttpFoodVisionClientTest {
         assertTrue(client.testConnection(config).isSuccess)
         assertTrue(client.testConnection(config).exceptionOrNull() is VisionException.AuthFailed)
     }
+
+    @Test
+    fun `analyzeFoodText parses pure Chinese meal description without image`() = runTest {
+        val innerJson = """{"sceneType":"meal","mealSummary":"牛肉面加卤蛋","oilAndSauceNote":"","items":[{"name":"兰州牛肉面","estimatedGrams":400,"kcal":472,"carbsG":76.0,"proteinG":20.8,"fatG":9.2,"portionHint":"1碗","confidence":0.9},{"name":"卤蛋","estimatedGrams":55,"kcal":82,"carbsG":1.0,"proteinG":7.0,"fatG":5.5,"portionHint":"1个","confidence":0.95}]}"""
+        val responseBody = """{"choices":[{"message":{"content":${kotlinx.serialization.json.JsonPrimitive(innerJson)}}}]}"""
+        server.enqueue(MockResponse().setResponseCode(200).setBody(responseBody))
+
+        val config = AiConfigPrefs(
+            presetId = "zhipu_glm4v_flash",
+            protocol = AiProtocol.OPENAI_COMPATIBLE,
+            baseUrl = server.url("/v1").toString().trimEnd('/'),
+            modelName = "glm-4v-flash",
+            apiKey = "test-key"
+        )
+
+        val result = client.analyzeFoodText(config, "中午吃了一碗牛肉面加一个卤蛋").getOrThrow()
+        assertEquals(2, result.items.size)
+        assertEquals("兰州牛肉面", result.items[0].name)
+        val reqBody = server.takeRequest().body.readUtf8()
+        assertTrue(reqBody.contains("中午吃了一碗牛肉面加一个卤蛋"))
+    }
 }
