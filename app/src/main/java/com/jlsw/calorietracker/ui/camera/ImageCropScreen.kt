@@ -172,6 +172,8 @@ fun ImageCropScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
+            val cropHandleColor = CalorieTrackerColors.Primary
+
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -299,7 +301,7 @@ fun ImageCropScreen(
                 ).forEach { corner ->
                     drawCircle(color = Color.White, radius = handleRadius, center = corner)
                     drawCircle(
-                        color = CalorieTrackerColors.PrimaryGreen,
+                        color = cropHandleColor,
                         radius = handleRadius - 4f,
                         center = corner
                     )

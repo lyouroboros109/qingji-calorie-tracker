@@ -145,29 +145,39 @@ private fun FoodMiniIcon(
     fillFraction: Float,
     ghost: Boolean
 ) {
+    val bowlAccent = CalorieTrackerColors.Primary
+    val bowlFoot = if (CalorieTrackerColors.IsDark) Color(0xFF7060DB) else Color(0xFF5644C9)
+    val riceHighlight = if (CalorieTrackerColors.IsDark) Color(0xFFEDECE8) else Color(0xFFFFFFFF)
+
     Canvas(modifier = Modifier.size(22.dp)) {
         if (ghost) {
-            drawEquivalentGlyph(food, alpha = 0.28f)
+            drawEquivalentGlyph(food, alpha = 0.28f, bowlAccent, bowlFoot, riceHighlight)
         } else if (fillFraction >= 0.99f) {
-            drawEquivalentGlyph(food, alpha = 1f)
+            drawEquivalentGlyph(food, alpha = 1f, bowlAccent, bowlFoot, riceHighlight)
         } else {
             // Faint silhouette + clipped filled left portion for intuitive partial food icon
-            drawEquivalentGlyph(food, alpha = 0.22f)
+            drawEquivalentGlyph(food, alpha = 0.22f, bowlAccent, bowlFoot, riceHighlight)
             clipRect(right = size.width * fillFraction) {
-                drawEquivalentGlyph(food, alpha = 1f)
+                drawEquivalentGlyph(food, alpha = 1f, bowlAccent, bowlFoot, riceHighlight)
             }
         }
     }
 }
 
-private fun DrawScope.drawEquivalentGlyph(food: EquivalentFood, alpha: Float) {
+private fun DrawScope.drawEquivalentGlyph(
+    food: EquivalentFood,
+    alpha: Float,
+    bowlAccent: Color,
+    bowlFoot: Color,
+    riceHighlight: Color
+) {
     val w = size.width
     val h = size.height
     when (food) {
         EquivalentFood.RICE_BOWL -> {
             // Fluffy white rice dome
             drawArc(
-                color = Color(0xFFFFFFFF).copy(alpha = alpha),
+                color = riceHighlight.copy(alpha = alpha),
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = true,
@@ -183,9 +193,9 @@ private fun DrawScope.drawEquivalentGlyph(food: EquivalentFood, alpha: Float) {
                 size = Size(w * 0.72f, h * 0.56f),
                 style = Stroke(width = w * 0.06f)
             )
-            // Warm emerald bowl
+            // Soft violet ceramic bowl matching new theme
             drawArc(
-                color = CalorieTrackerColors.PrimaryGreen.copy(alpha = alpha),
+                color = bowlAccent.copy(alpha = alpha),
                 startAngle = 0f,
                 sweepAngle = 180f,
                 useCenter = true,
@@ -194,7 +204,7 @@ private fun DrawScope.drawEquivalentGlyph(food: EquivalentFood, alpha: Float) {
             )
             // Base foot
             drawRoundRect(
-                color = Color(0xFF1F9A63).copy(alpha = alpha),
+                color = bowlFoot.copy(alpha = alpha),
                 topLeft = Offset(w * 0.30f, h * 0.84f),
                 size = Size(w * 0.40f, h * 0.10f),
                 cornerRadius = CornerRadius(4f, 4f)

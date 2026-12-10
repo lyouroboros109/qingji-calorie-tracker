@@ -33,6 +33,7 @@ class HealthRepository(
     suspend fun getAiConfigOnce(): AiConfigPrefs = prefs.getAiConfigOnce()
     suspend fun getUpdateConfigOnce(): UpdateConfigPrefs = prefs.getUpdateConfigOnce()
     suspend fun saveProfile(profile: UserProfilePrefs) = prefs.saveProfile(profile)
+    suspend fun updateThemeMode(mode: AppThemeMode) = prefs.updateThemeMode(mode)
     suspend fun saveAiConfig(config: AiConfigPrefs) = prefs.saveAiConfig(config)
     suspend fun saveUpdateConfig(config: UpdateConfigPrefs) = prefs.saveUpdateConfig(config)
 

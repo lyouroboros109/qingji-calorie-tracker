@@ -394,6 +394,8 @@ private fun WeightTrendChart(points: List<Double>) {
     val minVal = points.minOrNull() ?: 0.0
     val maxVal = points.maxOrNull() ?: 1.0
     val range = (maxVal - minVal).takeIf { it > 0.1 } ?: 1.0
+    val lineColor = CalorieTrackerColors.Primary
+    val dotHaloColor = CalorieTrackerColors.Card
 
     Column {
         Row(
@@ -437,12 +439,12 @@ private fun WeightTrendChart(points: List<Double>) {
             }
             drawPath(
                 path = path,
-                color = CalorieTrackerColors.PrimaryGreen,
+                color = lineColor,
                 style = Stroke(width = 6f, cap = StrokeCap.Round)
             )
             coords.forEach { pt ->
-                drawCircle(color = Color.White, radius = 9f, center = pt)
-                drawCircle(color = CalorieTrackerColors.PrimaryGreen, radius = 6f, center = pt)
+                drawCircle(color = dotHaloColor, radius = 9f, center = pt)
+                drawCircle(color = lineColor, radius = 6f, center = pt)
             }
         }
     }

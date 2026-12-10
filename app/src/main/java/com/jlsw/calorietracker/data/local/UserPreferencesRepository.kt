@@ -20,6 +20,12 @@ import kotlinx.coroutines.flow.map
 
 private val Context.userPrefsDataStore: DataStore<Preferences> by preferencesDataStore(name = "user_prefs")
 
+enum class AppThemeMode(val label: String) {
+    SYSTEM("跟随系统"),
+    LIGHT("浅色石白"),
+    DARK("暗夜黑")
+}
+
 data class UserProfilePrefs(
     val onboardingCompleted: Boolean = false,
     val gender: Gender = Gender.FEMALE,
@@ -42,7 +48,8 @@ data class UserProfilePrefs(
     val breakfastTime: String = "08:30",
     val lunchTime: String = "12:30",
     val dinnerTime: String = "18:30",
-    val waterReminderEnabled: Boolean = false
+    val waterReminderEnabled: Boolean = false,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM
 )
 
 data class AiConfigPrefs(
@@ -86,6 +93,7 @@ class UserPreferencesRepository(context: Context) {
         val LUNCH_TIME = stringPreferencesKey("lunch_time")
         val DINNER_TIME = stringPreferencesKey("dinner_time")
         val WATER_REMINDER_ENABLED = booleanPreferencesKey("water_reminder_enabled")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
 
         val AI_PRESET_ID = stringPreferencesKey("ai_preset_id")
         val AI_PROTOCOL = stringPreferencesKey("ai_protocol")
@@ -128,7 +136,10 @@ class UserPreferencesRepository(context: Context) {
             breakfastTime = prefs[Keys.BREAKFAST_TIME] ?: "08:30",
             lunchTime = prefs[Keys.LUNCH_TIME] ?: "12:30",
             dinnerTime = prefs[Keys.DINNER_TIME] ?: "18:30",
-            waterReminderEnabled = prefs[Keys.WATER_REMINDER_ENABLED] ?: false
+            waterReminderEnabled = prefs[Keys.WATER_REMINDER_ENABLED] ?: false,
+            themeMode = prefs[Keys.THEME_MODE]?.let { name ->
+                AppThemeMode.entries.firstOrNull { it.name == name }
+            } ?: AppThemeMode.SYSTEM
         )
     }
 
@@ -180,6 +191,13 @@ class UserPreferencesRepository(context: Context) {
             prefs[Keys.LUNCH_TIME] = profile.lunchTime
             prefs[Keys.DINNER_TIME] = profile.dinnerTime
             prefs[Keys.WATER_REMINDER_ENABLED] = profile.waterReminderEnabled
+            prefs[Keys.THEME_MODE] = profile.themeMode.name
+        }
+    }
+
+    suspend fun updateThemeMode(mode: AppThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
