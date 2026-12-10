@@ -1,0 +1,243 @@
+package com.jlsw.calorietracker.ui.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.jlsw.calorietracker.AppContainer
+import com.jlsw.calorietracker.ui.onboarding.OnboardingScreen
+import com.jlsw.calorietracker.ui.onboarding.OnboardingViewModel
+import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
+
+object AppRoutes {
+    const val ONBOARDING = "onboarding"
+    const val HOME = "home"
+    const val CAMERA = "camera"
+    const val RESULT = "result"
+    const val FASTING = "fasting"
+    const val BODY = "body"
+    const val SETTINGS = "settings"
+}
+
+@Composable
+fun AppNavHost(container: AppContainer) {
+    val profile by container.healthRepository.profileFlow.collectAsStateWithLifecycle(initialValue = null)
+    val loadedProfile = profile
+    if (loadedProfile == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(CalorieTrackerColors.Background)
+        )
+        return
+    }
+
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val showBottomBar = currentRoute in setOf(AppRoutes.HOME, AppRoutes.FASTING, AppRoutes.BODY)
+
+    Scaffold(
+        containerColor = CalorieTrackerColors.Background,
+        bottomBar = {
+            if (showBottomBar) {
+                BottomNavigationShell(
+                    currentRoute = currentRoute ?: AppRoutes.HOME,
+                    onSelectTab = { route ->
+                        if (route != currentRoute) {
+                            navController.navigate(route) {
+                                popUpTo(AppRoutes.HOME) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    },
+                    onOpenCamera = {
+                        navController.navigate(AppRoutes.CAMERA)
+                    }
+                )
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = if (loadedProfile.onboardingCompleted) AppRoutes.HOME else AppRoutes.ONBOARDING,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(AppRoutes.ONBOARDING) {
+                val vm: OnboardingViewModel = viewModel(
+                    factory = OnboardingViewModel.factory(container.healthRepository)
+                )
+                OnboardingScreen(
+                    viewModel = vm,
+                    onCompleted = {
+                        navController.navigate(AppRoutes.HOME) {
+                            popUpTo(AppRoutes.ONBOARDING) { inclusive = true }
+                        }
+                    }
+                )
+            }
+            composable(AppRoutes.HOME) {
+                PlaceholderScreen("今日热量首页")
+            }
+            composable(AppRoutes.CAMERA) {
+                PlaceholderScreen("拍照识别食物")
+            }
+            composable(AppRoutes.RESULT) {
+                PlaceholderScreen("识别结果确认")
+            }
+            composable(AppRoutes.FASTING) {
+                PlaceholderScreen("轻断食计时")
+            }
+            composable(AppRoutes.BODY) {
+                PlaceholderScreen("体重与身体围度")
+            }
+            composable(AppRoutes.SETTINGS) {
+                PlaceholderScreen("设置")
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavigationShell(
+    currentRoute: String,
+    onSelectTab: (String) -> Unit,
+    onOpenCamera: () -> Unit
+) {
+    Surface(
+        color = CalorieTrackerColors.Card,
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BottomTabItem(
+                icon = Icons.Rounded.Home,
+                label = "首页",
+                selected = currentRoute == AppRoutes.HOME,
+                onClick = { onSelectTab(AppRoutes.HOME) }
+            )
+
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(onClick = onOpenCamera),
+                shape = RoundedCornerShape(24.dp),
+                color = CalorieTrackerColors.PrimaryGreen
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CameraAlt,
+                        contentDescription = "拍照记餐",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "拍照记餐",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            BottomTabItem(
+                icon = Icons.Rounded.Timer,
+                label = "轻断食",
+                selected = currentRoute == AppRoutes.FASTING,
+                onClick = { onSelectTab(AppRoutes.FASTING) }
+            )
+
+            BottomTabItem(
+                icon = Icons.Rounded.AccessibilityNew,
+                label = "身体",
+                selected = currentRoute == AppRoutes.BODY,
+                onClick = { onSelectTab(AppRoutes.BODY) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomTabItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val tint = if (selected) CalorieTrackerColors.PrimaryGreen else CalorieTrackerColors.TextHint
+    Column(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = tint
+        )
+    }
+}
+
+@Composable
+private fun PlaceholderScreen(title: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CalorieTrackerColors.Background),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = title, color = CalorieTrackerColors.TextSecondary)
+    }
+}
