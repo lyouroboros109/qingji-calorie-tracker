@@ -45,6 +45,6 @@ sealed class VisionException(val userMessage: String, cause: Throwable? = null) 
     class NoFoodDetected :
         VisionException("未在照片中识别到明确食物，建议重拍或补充一句说明")
 
-    class ServerError(code: Int, detail: String? = null) :
+    class ServerError(val code: Int, detail: String? = null) :
         VisionException(detail ?: "模型服务暂时异常（HTTP $code），请稍后重试")
 }

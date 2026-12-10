@@ -115,9 +115,9 @@ class GitHubReleaseUpdater(
                     404 -> Result.failure(
                         IllegalStateException(
                             if (config.githubToken.isBlank()) {
-                                "未找到仓库或 Release（私人仓库必须先填写只读 GitHub Token）"
+                                "当前未填写 GitHub 只读 Token：私人仓库必须填入只读 Token 才能检查更新（点上方按钮 1 分钟生成）"
                             } else {
-                                "未找到该仓库的 Release，请确认仓库名正确且已发布版本"
+                                "未找到该仓库的 Release，请确认仓库名正确、Token 已勾选本仓库且已发布版本"
                             }
                         )
                     )

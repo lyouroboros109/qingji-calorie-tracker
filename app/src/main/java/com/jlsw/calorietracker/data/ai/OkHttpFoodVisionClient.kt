@@ -67,7 +67,7 @@ class OkHttpFoodVisionClient(
             if (config.apiKey.isBlank()) {
                 return@withContext Result.failure(VisionException.MissingApiKey())
             }
-            val cleanBase = config.baseUrl.trim().trimEnd('/')
+            val cleanBase = AiModelCatalogHelper.normalizeBaseUrl(config.baseUrl)
             val cleanModel = config.modelName.trim()
             if (cleanBase.isBlank() || cleanModel.isBlank()) {
                 return@withContext Result.failure(VisionException.ParseFailed("请填写完整的接口地址和模型名称"))
@@ -113,6 +113,113 @@ class OkHttpFoodVisionClient(
             executeRawHttp(request).map { "连接成功，模型响应正常" }
         }
 
+    override suspend fun fetchModels(config: AiConfigPrefs): Result<FetchedModelsResult> =
+        withContext(Dispatchers.IO) {
+            if (config.apiKey.isBlank()) {
+                return@withContext Result.failure(VisionException.MissingApiKey())
+            }
+            val cleanBase = AiModelCatalogHelper.normalizeBaseUrl(config.baseUrl)
+            if (cleanBase.isBlank()) {
+                return@withContext Result.failure(VisionException.ParseFailed("请先填写接口地址 (Base URL)"))
+            }
+
+            when (config.protocol) {
+                AiProtocol.OPENAI_COMPATIBLE -> fetchOpenAiModels(cleanBase, config.apiKey.trim())
+                AiProtocol.GEMINI_NATIVE -> fetchGeminiModels(cleanBase, config.apiKey.trim())
+            }
+        }
+
+    private fun fetchOpenAiModels(cleanBase: String, apiKey: String): Result<FetchedModelsResult> {
+        val primaryReq = Request.Builder()
+            .url("$cleanBase/models")
+            .header("Authorization", "Bearer $apiKey")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        val primaryRes = executeRawHttp(primaryReq)
+        if (primaryRes.isSuccess) {
+            val parsed = parseOpenAiModelIds(primaryRes.getOrThrow())
+            if (parsed.isNotEmpty()) {
+                return Result.success(FetchedModelsResult(models = parsed, resolvedBaseUrl = cleanBase))
+            }
+            return Result.failure(VisionException.ParseFailed("中转站返回了空模型列表，请手动填写模型名"))
+        }
+
+        val err = primaryRes.exceptionOrNull()
+        val is404 = err is VisionException.ServerError && err.code == 404
+        if (is404 && !AiModelCatalogHelper.hasVersionSegment(cleanBase)) {
+            val fallbackBase = "$cleanBase/v1"
+            val fallbackReq = Request.Builder()
+                .url("$fallbackBase/models")
+                .header("Authorization", "Bearer $apiKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val fallbackRes = executeRawHttp(fallbackReq)
+            if (fallbackRes.isSuccess) {
+                val parsed = parseOpenAiModelIds(fallbackRes.getOrThrow())
+                if (parsed.isNotEmpty()) {
+                    return Result.success(FetchedModelsResult(models = parsed, resolvedBaseUrl = fallbackBase))
+                }
+            }
+        }
+
+        return Result.failure(err ?: VisionException.ParseFailed("拉取模型列表失败"))
+    }
+
+    private fun fetchGeminiModels(cleanBase: String, apiKey: String): Result<FetchedModelsResult> {
+        val req = Request.Builder()
+            .url("$cleanBase/v1beta/models?key=$apiKey")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val raw = executeRawHttp(req).getOrElse { return Result.failure(it) }
+        val parsed = parseGeminiModelIds(raw)
+        return if (parsed.isNotEmpty()) {
+            Result.success(FetchedModelsResult(models = parsed, resolvedBaseUrl = cleanBase))
+        } else {
+            Result.failure(VisionException.ParseFailed("未解析到可用 Gemini 模型，请手动填写模型名"))
+        }
+    }
+
+    private fun parseOpenAiModelIds(rawJson: String): List<String> {
+        return runCatching {
+            val element = json.parseToJsonElement(rawJson)
+            val array = when {
+                element is JsonObject && element["data"] != null -> element["data"]!!.jsonArray
+                element is JsonObject && element["models"] != null -> element["models"]!!.jsonArray
+                else -> element.jsonArray
+            }
+            array.mapNotNull { item ->
+                val obj = item as? JsonObject
+                val id = obj?.get("id")?.jsonPrimitive?.contentOrNull
+                    ?: obj?.get("name")?.jsonPrimitive?.contentOrNull
+                    ?: item.jsonPrimitive.contentOrNull
+                id?.trim()?.takeIf { it.isNotEmpty() }
+            }.distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun parseGeminiModelIds(rawJson: String): List<String> {
+        return runCatching {
+            val root = json.parseToJsonElement(rawJson).jsonObject
+            val arr = root["models"]?.jsonArray ?: return emptyList()
+            arr.mapNotNull { entry ->
+                val obj = entry.jsonObject
+                val methods = obj["supportedGenerationMethods"]?.jsonArray
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                if (methods != null && methods.none { it.equals("generateContent", ignoreCase = true) }) {
+                    return@mapNotNull null
+                }
+                obj["name"]?.jsonPrimitive?.contentOrNull
+                    ?.removePrefix("models/")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            }.distinct()
+        }.getOrDefault(emptyList())
+    }
+
     private suspend fun executeVisionRequest(
         config: AiConfigPrefs,
         imageBase64: String?,
@@ -121,7 +228,7 @@ class OkHttpFoodVisionClient(
         if (config.apiKey.isBlank()) {
             return@withContext Result.failure(VisionException.MissingApiKey())
         }
-        val cleanBase = config.baseUrl.trim().trimEnd('/')
+        val cleanBase = AiModelCatalogHelper.normalizeBaseUrl(config.baseUrl)
         val cleanModel = config.modelName.trim()
         if (cleanBase.isBlank() || cleanModel.isBlank()) {
             return@withContext Result.failure(VisionException.ParseFailed("接口地址或模型名称为空，请检查设置"))

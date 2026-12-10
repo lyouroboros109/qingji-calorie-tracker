@@ -1,5 +1,6 @@
 package com.jlsw.calorietracker.ui.camera
 
+import com.jlsw.calorietracker.data.ai.FetchedModelsResult
 import com.jlsw.calorietracker.data.ai.FoodVisionClient
 import com.jlsw.calorietracker.data.ai.FoodVisionResult
 import com.jlsw.calorietracker.data.ai.RecognizedFoodItem
@@ -45,6 +46,9 @@ private class FakeFoodVisionClient(
     }
 
     override suspend fun testConnection(config: AiConfigPrefs): Result<String> = Result.success("OK")
+
+    override suspend fun fetchModels(config: AiConfigPrefs): Result<FetchedModelsResult> =
+        Result.success(FetchedModelsResult(listOf("gpt-4o-mini"), config.baseUrl))
 }
 
 class CameraViewModelTest {

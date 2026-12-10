@@ -146,4 +146,76 @@ class OkHttpFoodVisionClientTest {
         val reqBody = server.takeRequest().body.readUtf8()
         assertTrue(reqBody.contains("中午吃了一碗牛肉面加一个卤蛋"))
     }
+
+    @Test
+    fun `fetchModels parses OpenAI relay models and strips chat completions suffix`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"id":"gpt-4o-mini"},{"id":"deepseek-chat"},{"id":"gpt-4o-mini"}]}"""
+            )
+        )
+        val config = AiConfigPrefs(
+            presetId = "custom_openai",
+            protocol = AiProtocol.OPENAI_COMPATIBLE,
+            baseUrl = server.url("/v1/chat/completions").toString(),
+            modelName = "",
+            apiKey = "relay-key"
+        )
+        val fetched = client.fetchModels(config).getOrThrow()
+        assertEquals(listOf("gpt-4o-mini", "deepseek-chat"), fetched.models)
+        assertTrue(fetched.resolvedBaseUrl.endsWith("/v1"))
+        val req = server.takeRequest()
+        assertEquals("/v1/models", req.path)
+        assertEquals("Bearer relay-key", req.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `fetchModels auto-falls back to v1 models when relay baseUrl omits version segment`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"id":"claude-3-5-sonnet"},{"id":"gemini-2.5-flash"}]}"""
+            )
+        )
+        val rootUrl = server.url("").toString().trimEnd('/')
+        val config = AiConfigPrefs(
+            presetId = "custom_openai",
+            protocol = AiProtocol.OPENAI_COMPATIBLE,
+            baseUrl = rootUrl,
+            modelName = "",
+            apiKey = "relay-key"
+        )
+        val fetched = client.fetchModels(config).getOrThrow()
+        assertEquals(listOf("claude-3-5-sonnet", "gemini-2.5-flash"), fetched.models)
+        assertEquals("$rootUrl/v1", fetched.resolvedBaseUrl)
+        assertEquals("/models", server.takeRequest().path)
+        assertEquals("/v1/models", server.takeRequest().path)
+    }
+
+    @Test
+    fun `fetchModels parses Gemini v1beta models and strips models prefix`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "models": [
+                    {"name":"models/gemini-2.5-flash","supportedGenerationMethods":["generateContent"]},
+                    {"name":"models/text-embedding-004","supportedGenerationMethods":["embedContent"]},
+                    {"name":"models/gemini-2.5-pro","supportedGenerationMethods":["generateContent","countTokens"]}
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+        val config = AiConfigPrefs(
+            presetId = "gemini_25_flash",
+            protocol = AiProtocol.GEMINI_NATIVE,
+            baseUrl = server.url("").toString().trimEnd('/'),
+            modelName = "",
+            apiKey = "gem-key"
+        )
+        val fetched = client.fetchModels(config).getOrThrow()
+        assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-pro"), fetched.models)
+        assertEquals("/v1beta/models?key=gem-key", server.takeRequest().path)
+    }
 }

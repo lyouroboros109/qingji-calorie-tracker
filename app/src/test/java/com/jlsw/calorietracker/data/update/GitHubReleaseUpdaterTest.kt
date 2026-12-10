@@ -119,4 +119,17 @@ class GitHubReleaseUpdaterTest {
             destFile.delete()
         }
     }
+
+    @Test
+    fun `blank token on 404 explains clearly that private repo requires readonly token`() = runTest {
+        apiServer.enqueue(MockResponse().setResponseCode(404).setBody("""{"message":"Not Found"}"""))
+        val res = updater.checkLatestRelease(
+            UpdateConfigPrefs(githubRepo = "me/private-repo", githubToken = ""),
+            currentVersion = "0.2.0"
+        )
+        assertTrue(res.isFailure)
+        val msg = res.exceptionOrNull()?.message.orEmpty()
+        assertTrue("Expected clear token prompt, got: $msg", msg.contains("只读 Token"))
+        assertTrue("Should not confuse user with repo missing wording, got: $msg", !msg.startsWith("未找到仓库"))
+    }
 }

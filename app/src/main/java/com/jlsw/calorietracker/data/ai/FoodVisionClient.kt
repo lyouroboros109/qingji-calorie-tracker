@@ -2,6 +2,11 @@ package com.jlsw.calorietracker.data.ai
 
 import com.jlsw.calorietracker.data.local.AiConfigPrefs
 
+data class FetchedModelsResult(
+    val models: List<String>,
+    val resolvedBaseUrl: String
+)
+
 interface FoodVisionClient {
     suspend fun analyzeFood(
         config: AiConfigPrefs,
@@ -22,4 +27,6 @@ interface FoodVisionClient {
     ): Result<FoodVisionResult>
 
     suspend fun testConnection(config: AiConfigPrefs): Result<String>
+
+    suspend fun fetchModels(config: AiConfigPrefs): Result<FetchedModelsResult>
 }
