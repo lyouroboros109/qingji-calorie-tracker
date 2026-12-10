@@ -41,6 +41,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jlsw.calorietracker.AppContainer
+import com.jlsw.calorietracker.ui.camera.CameraCaptureScreen
+import com.jlsw.calorietracker.ui.camera.CameraViewModel
+import com.jlsw.calorietracker.ui.camera.RecognitionResultScreen
 import com.jlsw.calorietracker.ui.home.HomeScreen
 import com.jlsw.calorietracker.ui.home.HomeViewModel
 import com.jlsw.calorietracker.ui.onboarding.OnboardingScreen
@@ -71,6 +74,13 @@ fun AppNavHost(container: AppContainer) {
     }
 
     val navController = rememberNavController()
+    val sharedCameraViewModel: CameraViewModel = viewModel(
+        factory = CameraViewModel.factory(
+            repository = container.healthRepository,
+            visionClient = container.foodVisionClient,
+            imagePreprocessor = container.imagePreprocessor
+        )
+    )
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomBar = currentRoute in setOf(AppRoutes.HOME, AppRoutes.FASTING, AppRoutes.BODY)
@@ -129,10 +139,26 @@ fun AppNavHost(container: AppContainer) {
                 )
             }
             composable(AppRoutes.CAMERA) {
-                PlaceholderScreen("拍照识别食物")
+                CameraCaptureScreen(
+                    viewModel = sharedCameraViewModel,
+                    onClose = { navController.popBackStack() },
+                    onNavigateToResult = {
+                        navController.navigate(AppRoutes.RESULT)
+                    },
+                    onQuickManualSaved = {
+                        navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
             }
             composable(AppRoutes.RESULT) {
-                PlaceholderScreen("识别结果确认")
+                RecognitionResultScreen(
+                    viewModel = sharedCameraViewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) },
+                    onSaved = {
+                        navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
             }
             composable(AppRoutes.FASTING) {
                 PlaceholderScreen("轻断食计时")
