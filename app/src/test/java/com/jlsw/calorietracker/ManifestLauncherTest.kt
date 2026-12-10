@@ -27,5 +27,10 @@ class ManifestLauncherTest {
             "AndroidManifest.xml must not contain typo android.intent.action.LAUNCHER",
             xml.contains("android.intent.action.LAUNCHER")
         )
+        val resRoot = manifestFile.parentFile.resolve("res")
+        assertTrue(
+            "Fallback xxhdpi PNG launcher icon must exist for OEM ROM compatibility",
+            resRoot.resolve("mipmap-xxhdpi/ic_launcher.png").exists()
+        )
     }
 }
