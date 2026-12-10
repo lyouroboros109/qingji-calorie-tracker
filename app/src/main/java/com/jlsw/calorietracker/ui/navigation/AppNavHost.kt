@@ -41,13 +41,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jlsw.calorietracker.AppContainer
+import com.jlsw.calorietracker.ui.body.BodyScreen
+import com.jlsw.calorietracker.ui.body.BodyViewModel
 import com.jlsw.calorietracker.ui.camera.CameraCaptureScreen
 import com.jlsw.calorietracker.ui.camera.CameraViewModel
 import com.jlsw.calorietracker.ui.camera.RecognitionResultScreen
+import com.jlsw.calorietracker.ui.fasting.FastingScreen
+import com.jlsw.calorietracker.ui.fasting.FastingViewModel
 import com.jlsw.calorietracker.ui.home.HomeScreen
 import com.jlsw.calorietracker.ui.home.HomeViewModel
 import com.jlsw.calorietracker.ui.onboarding.OnboardingScreen
 import com.jlsw.calorietracker.ui.onboarding.OnboardingViewModel
+import com.jlsw.calorietracker.ui.settings.SettingsScreen
+import com.jlsw.calorietracker.ui.settings.SettingsViewModel
 import com.jlsw.calorietracker.ui.theme.CalorieTrackerColors
 
 object AppRoutes {
@@ -161,13 +167,37 @@ fun AppNavHost(container: AppContainer) {
                 )
             }
             composable(AppRoutes.FASTING) {
-                PlaceholderScreen("轻断食计时")
+                val vm: FastingViewModel = viewModel(
+                    factory = FastingViewModel.factory(
+                        container.healthRepository,
+                        container.fastingNotificationScheduler
+                    )
+                )
+                FastingScreen(
+                    viewModel = vm,
+                    onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) }
+                )
             }
             composable(AppRoutes.BODY) {
-                PlaceholderScreen("体重与身体围度")
+                val vm: BodyViewModel = viewModel(
+                    factory = BodyViewModel.factory(container.healthRepository)
+                )
+                BodyScreen(
+                    viewModel = vm,
+                    onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) }
+                )
             }
             composable(AppRoutes.SETTINGS) {
-                PlaceholderScreen("设置")
+                val vm: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(
+                        container.healthRepository,
+                        container.foodVisionClient
+                    )
+                )
+                SettingsScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() }
+                )
             }
         }
     }
@@ -265,17 +295,5 @@ private fun BottomTabItem(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = tint
         )
-    }
-}
-
-@Composable
-private fun PlaceholderScreen(title: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CalorieTrackerColors.Background),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = title, color = CalorieTrackerColors.TextSecondary)
     }
 }
