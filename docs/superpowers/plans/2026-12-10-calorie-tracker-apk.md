@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 工作区：`D:\YYY\JLSW`，`base.apk` 保留在 `.gitignore` 中，绝不提交到 git 或打入新 APK。
+- 保持工作区干净，`*.apk` 与 `local.properties` 保留在 `.gitignore` 中，绝不提交到 git 或打入构建产物。
 - 暂定应用名：`轻记`（仅在 `app/src/main/res/values/strings.xml` 定义）；包名 `com.jlsw.calorietracker`。
 - 最低系统版本 `minSdk = 26`，编译/目标版本 `compileSdk = 35`、`targetSdk = 35`，使用本机 JDK 17 编译。
 - 权限严格限制为 4 项：`INTERNET`、`CAMERA`、`ACTIVITY_RECOGNITION`、`POST_NOTIFICATIONS`；禁止加入悬浮窗、录屏、定位、常驻前台服务、广告、推送或第三方登录 SDK。
@@ -726,9 +726,9 @@ Get-Item 'D:\YYY\JLSW\app\build\outputs\apk\debug\app-debug.apk' | Select-Object
 ```
 Expected:
 - Permissions ONLY contain `INTERNET`, `CAMERA`, `ACTIVITY_RECOGNITION`, `POST_NOTIFICATIONS` (plus standard AndroidX WorkManager `WAKE_LOCK` / `ACCESS_NETWORK_STATE` / `RECEIVE_BOOT_COMPLETED` / `FOREGROUND_SERVICE` merged permissions if any — inspect and verify ZERO spyware/overlay/location/storage/package-query permissions!).
-- APK size is compact (expected ~10–18 MB debug APK vs `base.apk`'s 82.6 MB).
+- APK size is compact (target ~10–25 MB debug APK with zero commercial SDK bloat).
 
-- [ ] **Step 4: Verify clean git status (`base.apk` and `local.properties` untracked/ignored)**
+- [ ] **Step 4: Verify clean git status (`*.apk` and `local.properties` untracked/ignored)**
 
 Run: `git status --short`
 Expected: Clean working tree.
