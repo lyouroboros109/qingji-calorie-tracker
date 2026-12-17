@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) | [English](#english)
 
-A lightweight, **privacy-first, offline-capable** native Android food calorie, nutrition, hydration, exercise, body metric, and intermittent fasting tracker built with **Kotlin + Jetpack Compose + Room**, featuring **BYOK (Bring Your Own Key)** multimodal AI meal photo & text recognition — with **zero accounts, zero ads, zero tracking, and zero cloud lock-in**.
+Qingji is a native Android diary for food, calories, and daily health, built with **Kotlin, Jetpack Compose, and Room**. No Qingji account or API key is needed for offline food lookup or manual logging. Online AI is optional and requires your own compatible API configuration; Qingji does not bundle a key or a hosted AI service.
 
 ---
 
@@ -10,9 +10,9 @@ A lightweight, **privacy-first, offline-capable** native Android food calorie, n
 ## English
 
 ### Why Qingji?
-Most calorie tracking apps are bloated with mandatory logins, paywalls, social feeds, ads, and cloud-only food databases. **Qingji** keeps everything on your device:
-- **100% Local Data**: All meals, water intake, steps/exercises, fasting timers, body measurements, and custom foods stay in a local Room SQLite database with one-tap local JSON backup & restore.
-- **BYOK Multimodal AI Meal Logging**: Connect your own OpenAI-compatible (Zhipu GLM-4V, Qwen-VL, OpenRouter, OneAPI/NewAPI relays, etc.) or native Google Gemini API key — with **automatic `/models` discovery**, searchable vision-model picker, photo cropping, nutrition-label scanning, one-sentence text meal parsing, and one-sentence AI revision.
+Qingji has no ads or mandatory sign-in. The main features are:
+- **Local records and backups**: Health records and custom foods are saved on your device. Local JSON backups exclude API keys and update tokens. When you choose online AI, Qingji sends the selected photo or text to the configured provider; that provider handles the request under its own policies.
+- **Optional AI meal logging**: Configure a compatible OpenAI-format or Gemini API endpoint, model, and your own key. Photo and label recognition require an image-capable model. Model discovery is available when supported by the endpoint. You can store multiple profiles, choose a default, and retry a failed photo with another configured model.
 - **Built-in Offline Chinese Food Database**: Ships with **1,707** Chinese ingredients & everyday dishes derived from *China Food Composition Tables (6th Edition)* (`assets/cn_food_db.json`), plus a customizable food dictionary, natural portion units (small/standard/large bowl, half/full plate, palm, fist, cup, spoon), and a visual portion-weight reference guide.
 - **Complete Daily Health Essentials**:
   - Daily calorie & macro (carbs / protein / fat) dashboard with 7-day mini progress rings and visual equivalent food stacks (rice bowls, milk tea, burgers, steamed buns)
@@ -40,32 +40,39 @@ Requirements: **JDK 17** and **Android SDK 35** (`compileSdk = 35`, `minSdk = 26
 ./gradlew assembleDebug
 ```
 
-Prebuilt APKs are also available on the [GitHub Releases](https://github.com/lyouroboros109/qingji-calorie-tracker/releases) page.
+Get the [stable APK](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/latest) or browse [all releases, including betas](https://github.com/lyouroboros109/qingji-calorie-tracker/releases). In-app beta updates are opt-in. Checking updates in this public repository does not require a GitHub token.
 
 ---
 
 <a name="中文说明"></a>
 ## 中文说明
 
-**「轻记」** 是一款**极简、隐私优先、零广告、零账号**的原生 Android 饮食热量与健康记录应用（Kotlin + Jetpack Compose），支持离线查询中国食物库、自带 API Key 拍照/文字 AI 识餐、轻断食计时与体重围度记录。
+**「轻记」** 是一款无广告、不用注册的原生 Android 饮食热量与健康记录 App。离线查食物、手动记餐、记水、体重和轻断食都不用配置 AI。联网 AI 识餐可按需开启，App 不内置 API Key，也不提供默认的在线模型服务。
 
 ### 核心特性
 - **离线中国食物库（1,707 种）+ 自定义词典**：内置基于《中国食物成分表（第 6 版）》整理的食材与常见中餐家常菜，支持分类筛选、自然份量单位（小碗/标准碗/大碗/半盘/一盘/一掌心/杯/勺/克）、自定义饭碗克重与「不知道多重？」估重图鉴。
-- **自带 Key（BYOK）多模态 AI 识餐**：支持拍照裁剪识别餐盘或包装营养成分表、一句话纯文字记餐、识别后一句话纠偏；兼容智谱 GLM-4V、通义千问 VL、Google Gemini 以及各类 OpenAI/Gemini 第三方中转站，并支持**一键自动拉取模型列表**与视觉模型筛选。
+- **可选的联网 AI 识餐**：在「我的 → 设置 → AI 识餐」填写自己的接口地址、模型和 API Key。支持 OpenAI 兼容接口和 Gemini 接口；拍照、营养标签识别和按餐照重估需要支持图片输入的模型。可保存多套配置、指定默认模型，识别失败时可以换已配置的模型重试。接口开放模型列表时可拉取列表。没有配置也可查库或手填；如已安装豆包，可选择手动交给豆包 App 识别后再核对，不等同于轻记内置在线识别。
 - **日常健康闭环**：
   - 首页热量仪表盘 + 7 天微圆环打卡条 + 三大营养素进度 + 等效食物（米饭/奶茶/汉堡/馒头）可视化堆叠
   - 可视化饮水记录 + 纯本地三餐与喝水定时提醒（WorkManager，无常驻后台）
   - 19 项常见运动 MET 动态消耗计算 + 手机硬件计步器同步与步数目标条
   - 轻断食计时（14:10 / 16:8 / 18:6 / 20:4 / 自定义）、补改开始时间与 4 阶段代谢提示
   - 体重、选填体脂率、身体围度趋势、中国成人 BMI 分级与预计达标日期
-- **数据完全归你所有**：所有记录仅存本机 Room 数据库，支持本地 JSON 导出与恢复（备份文件自动排除所有 API Key 与 Token）；支持浅色/暗夜双主题与 GitHub Release 应用内一键更新。
+- **本地记录与备份**：健康记录保存在本机，支持本地 JSON 导出与恢复，备份不含 API Key 与更新 Token。主动使用联网识别时，选中的照片或文字会发送到你配置的服务；手动交给外部 App 时由你确认分享。支持浅色和暗色主题。
 
 ### 下载与编译
-- 直接安装：前往 [Releases 页面](https://github.com/lyouroboros109/qingji-calorie-tracker/releases) 下载最新 APK。
+- **正式版**：从[正式版发布页](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/latest)下载 APK。
+- **内测版**：应用内「我的 → 设置 → 版本更新」打开「接收内测版」后点「检查更新」，或从[所有版本](https://github.com/lyouroboros109/qingji-calorie-tracker/releases)下载标有 Pre-release 的 APK。公开仓库检查更新不需要 GitHub Token。
+- GitHub 自动生成的源码压缩包不保证与已发布 APK 的构建内容一致；安装请使用发布页的 APK。
 - 源码编译（需 JDK 17 + Android SDK 35）：
   ```bash
   ./gradlew testDebugUnitTest assembleDebug
   ```
+
+### 近期更新
+- **[v0.4.5-beta.2](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.5-beta.2)**：已保存菜品按餐照重估兼容更多模型返回格式，分量无法判断时可以指定克数、用同一张照片重试；首页固定整张风景，仅湖面水纹缓慢流动，横卡动效不变。
+- **[v0.4.5-beta.1](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.5-beta.1)**：已保存菜品可按餐照重估，识别失败可换模型重试；奶茶计算器新增整杯参考区间和小料明细，选中小料默认 1 份；记录不接受 0 份，实际喝了的 0 千卡饮品仍可记录。
+- **[v0.4.4](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.4)**：正式版；新增「接收内测版」开关，默认关闭。
 
 ### License
 Licensed under the [MIT License](LICENSE).
