@@ -69,10 +69,16 @@ Get the [stable APK](https://github.com/lyouroboros109/qingji-calorie-tracker/re
   ./gradlew testDebugUnitTest assembleDebug
   ```
 
-### 近期更新
+### 版本更新记录
 - **[v0.4.5-beta.2](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.5-beta.2)**：已保存菜品按餐照重估兼容更多模型返回格式，分量无法判断时可以指定克数、用同一张照片重试；首页固定整张风景，仅湖面水纹缓慢流动，横卡动效不变。
 - **[v0.4.5-beta.1](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.5-beta.1)**：已保存菜品可按餐照重估，识别失败可换模型重试；奶茶计算器新增整杯参考区间和小料明细，选中小料默认 1 份；记录不接受 0 份，实际喝了的 0 千卡饮品仍可记录。
-- **[v0.4.4](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.4)**：正式版；新增「接收内测版」开关，默认关闭。
+- **[v0.4.4](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.4)**：正式版。加入默认关闭的「接收内测版」开关；每日目标区分最近称重和目标体重，建议需确认保存；新增健康饮食入口，统一底栏按压反馈并补齐首页横卡动效。
+- **[v0.4.3](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.3)**：修复短屏、大字号、横屏和键盘弹起时的界面遮挡，包括食物库、餐照导出与奶茶明细；分开新增与编辑 AI 配置；补充霸王茶姬部分规格热量，换上石板蓝一笔画「记」图标。
+- **[v0.4.2](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.2)**：首页「记录」可直接从食物库选餐，支持克数与估算份量；相机可续拍追加、修改日期餐次，外卖可选填实付；餐照可放大和导出，支持保存多套 AI 配置。
+- **[v0.4.1](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.1)**：同一天可新增多条体重记录；恢复细长睡眠条、水波与扫描反馈动效；修复活动时长校验和最近常吃复记。
+- **[v0.4.0](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.4.0)**：奶茶计算器增加 61 条品牌参考资料；当时仅供查看，不改变默认热量，也不自动写入记录。
+- **[v0.3.0](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.3.0)**：更新浅色与暗色主题、首页七日进度环和饮水界面；新增兼容接口的模型列表拉取、搜索与视觉模型筛选。
+- **[v0.2.0](https://github.com/lyouroboros109/qingji-calorie-tracker/releases/tag/v0.2.0)**：上线 1,707 条离线食物、自定义食物、常用份量单位和估重图鉴；新增文字识餐、照片裁剪、运动消耗估算及本地饮水和三餐提醒。
 
 ### License
 Licensed under the [MIT License](LICENSE).
